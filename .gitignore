@@ -1,0 +1,9 @@
+# Wrangler's local cache. Holds wrangler-account.json (account id) and a
+# deploy cache. Created by `wrangler pages deploy`, never part of the site.
+.wrangler/
+
+# Local agent settings. These are per-machine, and a copy of
+# .claude/settings.local.json reached the production branch once already.
+.claude/
+
+.DS_Store
