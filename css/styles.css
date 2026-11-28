@@ -1026,11 +1026,11 @@ header h1 {
 .setup-table td { padding: 5px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
 .setup-table tr:last-child td { border-bottom: none; }
 
-/* Seat map: across at the top, the dealer at the bottom */
+/* Seat map: you (or the dealer) at the bottom, across at the top */
 .seat-map {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
-  grid-template-areas: ". w ." "n c s" ". e .";
+  grid-template-areas: ". t ." "l c r" ". b .";
   gap: 4px;
   width: 100%;
   max-width: 300px;
@@ -1052,10 +1052,10 @@ header h1 {
   font-weight: 400;
   color: var(--text-light);
 }
-.seat-w { grid-area: w; }
-.seat-n { grid-area: n; }
-.seat-s { grid-area: s; }
-.seat-e { grid-area: e; }
+.seat-top    { grid-area: t; }
+.seat-left   { grid-area: l; }
+.seat-right  { grid-area: r; }
+.seat-bottom { grid-area: b; }
 .seat-center {
   grid-area: c;
   align-self: center;
