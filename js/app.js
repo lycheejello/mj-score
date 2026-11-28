@@ -922,42 +922,25 @@ let _presetIndex = 0;
 function loadPreset() {
   const preset = PRESETS[_presetIndex % PRESETS.length];
   _presetIndex++;
-  loadHand({
-    melds: preset.melds.slice(0, 5),
-    pair: preset.melds[5],
-    winningTile: preset.winningTile,
-    flowers: preset.flowers,
-    conditions: { wonFrom: preset.wonFrom },
-  });
-}
 
-// Replace the whole hand: used by 🎲 Sample and 📋 Paste.
-// hand: { wildTileId, melds: [{ tiles, concealed, subs }] (up to 5), pair,
-//         winningTile ('meld-tile'), flowers, conditions (only the keys to set) }
-// subs maps a tile's position in its meld to what that wild plays as.
-function loadHand(hand) {
   state.activeMeldIndex = null;
-  state.wildTileId = hand.wildTileId || null;
+  state.winningTile = preset.winningTile;
+  state.selectedFlowers = new Set(preset.flowers);
+  state.wildTileId = null;
   state.wildcardSubs = {};
-  state.winningTile = hand.winningTile || null;
-  state.selectedFlowers = new Set(hand.flowers || []);
-  state.conditions.flowerCount = state.selectedFlowers.size;
-  Object.assign(state.conditions, hand.conditions || {});
+  state.conditions.wonFrom = preset.wonFrom;
+  state.conditions.flowerCount = preset.flowers.length;
 
-  state.melds = [0, 1, 2, 3, 4, 5].map(i => {
-    const src = i < 5 ? hand.melds?.[i] : hand.pair;
-    for (const [ti, sub] of Object.entries(src?.subs || {})) state.wildcardSubs[`${i}-${ti}`] = sub;
-    return {
-      tiles: src ? [...src.tiles] : [],
-      type: i === 5 ? 'pair' : 'sequence',  // set from the tiles by updateMeldType below
-      concealed: src ? src.concealed !== false : true,
-    };
-  });
+  state.melds = preset.melds.map((m, i) => ({
+    tiles: [...m.tiles],
+    type: i === 5 ? 'pair' : (detectMeldType([...m.tiles]) || 'sequence'),
+    concealed: m.concealed,
+  }));
 
   buildMeldSlots();
   for (let i = 0; i < 6; i++) {
-    updateMeldType(i);
     renderMeldSlot(i);
+    updateMeldType(i);
     const toggle = document.querySelector(`.concealed-toggle[data-meld="${i}"]`);
     if (toggle) {
       toggle.textContent = state.melds[i].concealed ? '🙈' : '👁';
@@ -965,14 +948,8 @@ function loadHand(hand) {
     }
   }
 
-  const c = state.conditions;
-  document.getElementById('self-draw-btn').classList.toggle('active', c.wonFrom === 'self');
-  document.getElementById('cond-dealer-streak').value = c.dealerStreak;
+  document.getElementById('self-draw-btn').classList.toggle('active', preset.wonFrom === 'self');
   renderDealerUI();
-  document.getElementById('cond-win-type').value = c.winType;
-  document.getElementById('cond-instant').value = c.instantWin;
-  document.getElementById('cond-flower-special').value = c.flowerSpecial;
-  document.getElementById('cond-ni-gu').checked = c.niGu;
   renderWildTileBtn();
   updateWildcardCount();
 
@@ -982,66 +959,12 @@ function loadHand(hand) {
     if (btn) btn.classList.add('selected-palette');
   });
   updateFlowerBadge();
-  document.getElementById('flower-special-row').style.display = state.selectedFlowers.size >= 6 ? '' : 'none';
+  document.getElementById('flower-special-row').style.display = preset.flowers.length >= 6 ? '' : 'none';
 
   updatePaletteUI();
   updateSelectionHint();
   updateMeldDropTargets();
   updateLiveScore();
-}
-
-// ── Paste a Hand ──────────────────────────────────────────────────────────────
-// The reverse of ⧉ Copy text: paste a hand written as text and load it.
-// The text format is described at the top of js/hand-text.js.
-
-// A pasted hand replaces the whole hand, so anything it leaves out goes back
-// to the default rather than keeping what the last hand had.
-const PASTE_CONDITION_DEFAULTS = {
-  wonFrom: 'other', dealerRole: 'other', dealerStreak: 0,
-  winType: 'normal', instantWin: 'none', flowerSpecial: 'none', niGu: false,
-};
-
-function selectValues(id) {
-  return [...document.getElementById(id).options].map(o => o.value);
-}
-
-function openPasteSheet() {
-  document.getElementById('paste-errors').style.display = 'none';
-  document.getElementById('paste-sheet').style.display = '';
-  document.getElementById('paste-text').focus();
-}
-
-function closePasteSheet() {
-  document.getElementById('paste-sheet').style.display = 'none';
-}
-
-function loadPastedHand() {
-  const text = document.getElementById('paste-text').value;
-  const { errors, hand } = parseHandText(text, {
-    winTypes: selectValues('cond-win-type'),
-    instantWins: selectValues('cond-instant'),
-    flowerSpecials: selectValues('cond-flower-special'),
-  });
-  if (!errors.length && !hand.melds.length && !hand.pair) {
-    errors.push('No tiles found. Paste text like the example, one meld per line.');
-  }
-
-  const list = document.getElementById('paste-errors');
-  if (errors.length) {
-    list.innerHTML = '';
-    for (const e of errors) {
-      const li = document.createElement('li');
-      li.textContent = e;
-      list.appendChild(li);
-    }
-    list.style.display = '';
-    return;
-  }
-
-  hand.conditions = { ...PASTE_CONDITION_DEFAULTS, ...hand.conditions };
-  loadHand(hand);
-  document.getElementById('paste-text').value = '';
-  closePasteSheet();
 }
 
 function renderResultsPreview() {
@@ -1324,17 +1247,6 @@ function bindEvents() {
   document.getElementById('calc-btn').addEventListener('click', calculateAndShow);
   document.getElementById('clear-btn').addEventListener('click', clearAll);
   document.getElementById('sample-btn').addEventListener('click', loadPreset);
-
-  // Paste a hand as text
-  document.getElementById('paste-btn').addEventListener('click', openPasteSheet);
-  document.getElementById('paste-cancel-btn').addEventListener('click', closePasteSheet);
-  document.getElementById('paste-load-btn').addEventListener('click', loadPastedHand);
-  document.getElementById('paste-sheet').addEventListener('click', (e) => {
-    if (e.target === e.currentTarget) closePasteSheet();
-  });
-  document.getElementById('paste-text').addEventListener('input', () => {
-    document.getElementById('paste-errors').style.display = 'none';
-  });
 
   document.querySelectorAll('.ruleset-btn').forEach(btn =>
     btn.addEventListener('click', () => switchRuleset(btn.dataset.set))
