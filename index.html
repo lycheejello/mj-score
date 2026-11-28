@@ -25,6 +25,7 @@
     <span class="ruleset-label">Ruleset</span>
     <button class="ruleset-btn active" data-set="mj-crew">MJ Crew</button>
 
+    <button id="setup-btn" class="ruleset-view-btn">Setup 開局</button>
     <button id="view-rules-btn" class="ruleset-view-btn">View Rules</button>
   </div>
 
@@ -201,6 +202,227 @@
     <div id="rules-screen-title" class="step-indicator"></div>
   </header>
   <div id="rules-table-wrap" class="rules-table-wrap"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ SETUP SCREEN -->
+<!-- Mirrors docs/setup.md. Change both together. -->
+<div id="screen-setup" class="screen">
+  <header>
+    <button id="setup-back-btn" class="btn-back">← Back</button>
+    <div class="step-indicator">Setup 開局</div>
+  </header>
+
+  <div class="setup-wrap">
+    <p class="setup-draft">
+      Draft for MJ Crew. Anything marked <span class="confirm-tag">To confirm</span>
+      is a guess until the group agrees.
+    </p>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">Directions 方向</h2>
+      <div class="setup-body">
+        <div class="seat-map" aria-hidden="true">
+          <div class="seat seat-w">西 West<small>across</small></div>
+          <div class="seat seat-n">北 North<small>your left</small></div>
+          <div class="seat-center">↺<small>turns</small></div>
+          <div class="seat seat-s">南 South<small>your right</small></div>
+          <div class="seat seat-e">東 East<small>dealer, you</small></div>
+        </div>
+        <ul>
+          <li><b>Turns go counterclockwise.</b> The next player is the one on your right: 東 → 南 → 西 → 北.</li>
+          <li><b>Dice count counterclockwise</b>, starting with the dealer as 1.</li>
+          <li><b>Tiles come off the wall clockwise.</b> Facing a wall as its owner, take tiles moving right to left.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">1. Tiles 牌</h2>
+      <div class="setup-body">
+        <p>144 tiles: 1 to 9 in each of 萬, 餅 and 竹 (four of each), four each of
+        東 南 西 北 中 發 白, and 8 flowers (春 夏 秋 冬 梅 蘭 菊 竹).</p>
+        <p>Count them before the first game of the night. A missing tile throws off the wall count.</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">2. Seating 座位</h2>
+      <div class="setup-body">
+        <p>Shuffle one each of 東 南 西 北 face down and each player draws one.
+        東 sits on the compass east side of the table. 南 sits on 東's right,
+        西 across and 北 on 東's left.</p>
+        <p class="setup-aside">Mahjong winds run the opposite way to a compass, so 南 ends up
+        on the compass north side and 北 on the south. <span class="confirm-tag">To confirm</span></p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">3. First dealer 起莊</h2>
+      <div class="setup-body">
+        <p>Whoever drew 東 deals first.</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">4. Building the wall 砌牌</h2>
+      <div class="setup-body">
+        <p>Each player builds a wall 18 stacks long and 2 tiles high (36 tiles) in
+        front of them. Push the four walls together into a square.</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">5. Breaking the wall 開門</h2>
+      <div class="setup-body">
+        <p>The dealer rolls three dice and counts counterclockwise, starting with
+        themselves as 1, to find whose wall to break. On that wall, count the same
+        number of stacks in from the <b>right end</b> (as its owner sees it) and break there.</p>
+        <p>The dealer takes the next 2 stacks to the left of the break. The counted
+        stacks to the right are the <b>tail 牌尾</b>, used for replacement draws.</p>
+
+        <div class="wall-helper">
+          <div class="wall-helper-head">
+            <span class="wall-helper-title">Wall helper</span>
+            <span class="won-from-label">Dice total</span>
+            <div class="streak-stepper">
+              <button type="button" class="streak-btn" id="dice-dec" aria-label="decrease dice total">−</button>
+              <input type="number" id="dice-total" class="streak-value" min="3" max="18" value="10" inputmode="numeric">
+              <button type="button" class="streak-btn" id="dice-inc" aria-label="increase dice total">+</button>
+            </div>
+          </div>
+          <div id="wall-helper-out"></div>
+        </div>
+
+        <table class="setup-table">
+          <thead><tr><th>Dice total</th><th>Break this wall</th></tr></thead>
+          <tbody>
+            <tr><td>5, 9, 13, 17</td><td>Dealer's own (東)</td></tr>
+            <tr><td>6, 10, 14, 18</td><td>Right (南)</td></tr>
+            <tr><td>3, 7, 11, 15</td><td>Across (西)</td></tr>
+            <tr><td>4, 8, 12, 16</td><td>Left (北)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">6. Dealing 配牌</h2>
+      <div class="setup-body">
+        <p>Starting with the dealer and going counterclockwise, each player takes 2
+        stacks (4 tiles) at a time, four times, so everyone has 16.</p>
+        <p>The dealer then takes 1 more tile, the next one in line, for 17, and
+        opens with a discard.</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">7. Flowers 補花</h2>
+      <div class="setup-body">
+        <p>After the deal, starting with the dealer and going counterclockwise, each
+        player lays their flowers face up and draws a replacement for each from the
+        tail. Repeat until nobody has a flower in hand.</p>
+        <p>A flower drawn during play is laid out and replaced from the tail straight away.</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">8. Wild tile 寶</h2>
+      <div class="setup-body">
+        <p>Flip the tile at the back of the wall (the tail end) face up. The wild is
+        the <b>next tile after it</b>:</p>
+        <ul>
+          <li><b>Number tiles</b> go up one in the same suit: a flipped 5萬 makes 6萬 wild.
+            A flipped 9 makes the 1 of that suit wild.</li>
+          <li><b>Winds</b> go 東 → 南 → 西 → 北 → 東.</li>
+          <li><b>Dragons</b> go 中 → 發 → 白 → 中.</li>
+          <li><b>A flipped flower</b> goes in the middle with the discards, and you flip the next tile instead.</li>
+        </ul>
+        <p>All four copies of the wild are wilds. A wild can also be played as itself
+        (寶歸位), and then counts as that tile for every rule: a wild 東 played as 東 is a wind.</p>
+        <p><b>白 takes the wild's place.</b> With 6萬 wild, a 白 plays as an ordinary 6萬.
+        When the wild is any wind or dragon, 白 stays 白. If 發 is flipped, 白 itself is the wild.</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">9. Play 打牌</h2>
+      <div class="setup-body">
+        <p>On your turn, draw one tile from the wall (clockwise, carrying on from the
+        deal), then discard one. Anyone can claim a discard out of turn:</p>
+        <ul>
+          <li><b>吃 chow</b>: only from the player on your left (the one who played just before you).</li>
+          <li><b>碰 pung and 槓 kong</b>: from anyone.</li>
+          <li><b>Priority</b>: 胡 beats 碰 and 槓, which beat 吃.</li>
+          <li><b>Two players 胡 on one tile</b>: only the one next in turn after the
+            discarder wins (截胡).</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">10. Kongs 槓</h2>
+      <div class="setup-body">
+        <p>A kong is exposed (a claimed discard, or a 4th tile added to your own
+        exposed pung) or concealed (all four drawn yourself). Either way, draw a
+        replacement from the tail.</p>
+        <p>A 4th tile added to an exposed pung can be robbed by anyone who wins on it (搶槓).</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">11. End of a hand 流局</h2>
+      <div class="setup-body">
+        <p>A hand ends when someone wins (胡), or when the wall is down to its last
+        16 tiles (8 stacks). Those are never drawn, and the hand is a draw (流局).</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">12. Dealer and rounds 連莊 圈</h2>
+      <div class="setup-body">
+        <p>If the dealer wins, or the hand is a draw, the dealer stays and the streak
+        goes up (the 連一拉一 count in the app). Otherwise the deal passes to the right.</p>
+        <p>Seat winds follow the dealer: the dealer is always 東, the player on the
+        dealer's right is 南, and so on round the table.</p>
+        <p>Play goes in wind rounds: 東風圈, then 南風圈, 西風圈 and 北風圈. A round
+        moves on once every player has dealt.</p>
+        <p><span class="confirm-tag">To confirm</span> whether the round or seat wind
+        adds fan, and whether the game ends after the 北 round. The app scores neither
+        wind right now.</p>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">13. Who pays 計分</h2>
+      <div class="setup-body">
+        <p>A hand is worth the base 底 (5 unless changed) plus its fan. The
+        discarder pays for a win off a discard, and all three others pay for a self-draw.</p>
+        <p>The dealer's fan (庄家, plus 連莊 for a streak) goes on every payment the
+        dealer is part of, as winner or as payer:</p>
+        <table class="setup-table">
+          <thead><tr><th>Hand</th><th>Who pays the dealer fan</th></tr></thead>
+          <tbody>
+            <tr><td>Dealer wins</td><td>Every payer</td></tr>
+            <tr><td>Dealer discarded the winning tile</td><td>The dealer</td></tr>
+            <tr><td>Non-dealer self-draws</td><td>Only the dealer, of the three payers</td></tr>
+            <tr><td>Non-dealer wins off another non-dealer</td><td>Nobody</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="setup-section">
+      <h2 class="rules-category-header">14. Penalties 罰則</h2>
+      <div class="setup-body">
+        <ul>
+          <li><b>相公</b>: a player with the wrong number of tiles can't win this hand,
+            but keeps drawing and discarding to the end.</li>
+          <li><b>詐胡</b>: declaring a win that isn't one. That player pays each of the
+            others what the claimed hand would have won.</li>
+        </ul>
+      </div>
+    </section>
+  </div>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ WILDCARD PICKER -->

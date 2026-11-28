@@ -414,6 +414,66 @@ async function init() {
   updateMeldDropTargets();
 }
 
+// ── Setup screen: wall helper ─────────────────────────────────────────────────
+
+const WALL_STACKS = 18;
+// Dice count counterclockwise with the dealer as 1, so (total - 1) % 4 picks the wall.
+// The dealer always sits 東, so the seat winds line up with these positions.
+const WALL_OWNERS = [
+  { seat: 'e', zh: '東', where: "The dealer's own wall" },
+  { seat: 's', zh: '南', where: "The wall on the dealer's right" },
+  { seat: 'w', zh: '西', where: 'The wall across from the dealer' },
+  { seat: 'n', zh: '北', where: "The wall on the dealer's left" },
+];
+
+function clampDice(n) {
+  return Math.max(3, Math.min(18, Math.round(Number(n)) || 3));
+}
+
+function renderWallHelper() {
+  const input = document.getElementById('dice-total');
+  const total = clampDice(input.value);
+  input.value = total;
+  const owner = WALL_OWNERS[(total - 1) % 4];
+  const breakAt = WALL_STACKS - total;  // stacks left of the break
+
+  // The wall left to right as its owner sees it; the rightmost `total` stacks are the tail
+  let strip = '';
+  for (let i = 0; i < WALL_STACKS; i++) {
+    if (i === breakAt) strip += '<div class="wall-break"></div>';
+    let cls = 'wall-stack';
+    let label = '';
+    if (i >= breakAt) { cls += ' tail'; label = WALL_STACKS - i; }
+    else if (i >= breakAt - 2) cls += ' deal';
+    strip += `<div class="${cls}">${label}</div>`;
+  }
+
+  const seat = (s, zh) => `<div class="seat seat-${s}${s === owner.seat ? ' hit' : ''}">${zh}</div>`;
+  const dealNote =
+    breakAt >= 2 ? 'The dealer takes the 2 gold stacks just left of the break, and the deal carries on to the left.'
+    : breakAt === 1 ? 'The dealer takes the last stack on this wall and the first stack of the next wall clockwise.'
+    : 'The whole wall is the tail. The dealer starts at the right end of the next wall clockwise.';
+
+  document.getElementById('wall-helper-out').innerHTML = `
+    <div class="wall-helper-result">
+      <div class="seat-map mini" aria-hidden="true">
+        ${seat('w', '西')}${seat('n', '北')}${seat('s', '南')}${seat('e', '東')}
+      </div>
+      <div class="wall-helper-text">
+        <div class="wall-helper-big">Break ${owner.zh}'s wall</div>
+        ${owner.where}. Count ${total} stacks in from its right end.
+      </div>
+    </div>
+    <div class="wall-strip-labels"><span>left end</span><span>count from the right end</span></div>
+    <div class="wall-strip" role="img" aria-label="${breakAt} stacks left of the break, ${total} in the tail">${strip}</div>
+    <div class="wall-legend">
+      <span><span class="key deal"></span>dealer's first stacks</span>
+      <span><span class="key brk"></span>break</span>
+      <span><span class="key tail"></span>tail 牌尾</span>
+    </div>
+    <p class="wall-note">${dealNote}</p>`;
+}
+
 // ── Screen Navigation ─────────────────────────────────────────────────────────
 
 function showScreen(id) {
@@ -1182,6 +1242,22 @@ function bindEvents() {
     showScreen('screen-rules');
   });
   document.getElementById('rules-back-btn').addEventListener('click', () => showScreen('screen-main'));
+
+  // Setup screen and its wall helper
+  document.getElementById('setup-btn').addEventListener('click', () => {
+    renderWallHelper();
+    showScreen('screen-setup');
+  });
+  document.getElementById('setup-back-btn').addEventListener('click', () => showScreen('screen-main'));
+  const diceInput = document.getElementById('dice-total');
+  const stepDice = (d) => { diceInput.value = clampDice(Number(diceInput.value) + d); renderWallHelper(); };
+  document.getElementById('dice-dec').addEventListener('click', () => stepDice(-1));
+  document.getElementById('dice-inc').addEventListener('click', () => stepDice(1));
+  diceInput.addEventListener('change', renderWallHelper);
+  diceInput.addEventListener('input', () => {
+    const n = Number(diceInput.value);
+    if (n >= 3 && n <= 18) renderWallHelper();
+  });
 
   document.getElementById('wild-tile-btn').addEventListener('click', openWildTilePicker);
 
