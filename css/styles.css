@@ -725,6 +725,45 @@ header h1 {
   justify-content: center;
 }
 
+/* ── Paste a Hand ─────────────────────────────────────────── */
+/* The Paste button sits at the right end of the wild tile bar, so the
+   wild count badge moves up beside the wild tile button. */
+.wild-tile-bar .wild-count-badge { margin-left: 0; }
+.wild-tile-bar .paste-btn { margin-left: auto; white-space: nowrap; }
+.paste-help {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: rgba(255,255,255,0.7);
+}
+.paste-text {
+  width: 100%;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 16px;  /* 16px or more stops iOS zooming in on focus */
+  line-height: 1.4;
+  padding: 10px;
+  border: 1.5px solid var(--tile-border);
+  border-radius: var(--radius);
+  background: var(--tile-bg);
+  color: var(--text);
+  resize: vertical;
+}
+.paste-errors {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: #fde8e8;
+  color: #8a1c1c;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.paste-actions {
+  display: flex;
+  gap: 10px;
+}
+
 /* ══════════════════════════════════════════════════════════ RESULTS */
 
 .results-hero {

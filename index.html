@@ -34,6 +34,7 @@
     <span class="won-from-label">Wild tile 寶</span>
     <button id="wild-tile-btn" class="wild-tile-btn">—</button>
     <span id="wild-count-badge" class="wild-count-badge" style="display:none">0 寶</span>
+    <button id="paste-btn" class="ruleset-view-btn paste-btn">📋 Paste hand</button>
   </div>
 
   <!-- Meld Slots -->
@@ -429,9 +430,26 @@
   </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════ PASTE A HAND -->
+<div id="paste-sheet" class="wild-picker-overlay" style="display:none">
+  <div class="wild-picker-panel paste-panel">
+    <div class="wild-picker-title">Paste a hand</div>
+    <p class="paste-help">Paste a hand written as text, like the one ⧉ Copy text makes. It replaces the hand you have now. One meld per line, * on the winning tile, 明 for an exposed meld.</p>
+    <textarea id="paste-text" class="paste-text" rows="9" spellcheck="false"
+      autocapitalize="off" autocomplete="off" autocorrect="off"
+      placeholder="wild: none&#10;1 暗  m5 m6 m7&#10;2 明  z1 z1 z1&#10;3 暗  p4 p5 p6&#10;4 暗  b2 b3 b4&#10;5 暗  m7 m8 *m9&#10;pair  z5 z5&#10;flowers: f1&#10;won: self-draw"></textarea>
+    <ul id="paste-errors" class="paste-errors" style="display:none"></ul>
+    <div class="paste-actions">
+      <button id="paste-cancel-btn" class="btn-ghost-footer">Cancel</button>
+      <button id="paste-load-btn" class="btn-primary">Load hand</button>
+    </div>
+  </div>
+</div>
+
 <script src="js/version.js"></script>
 <script src="js/tiles.js"></script>
 <script src="js/csv-parser.js"></script>
+<script src="js/hand-text.js"></script>
 <script src="js/scoring.js"></script>
 <script src="js/app.js"></script>
 <script>
