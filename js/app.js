@@ -94,14 +94,17 @@ function detectMoBao() {
   return state.melds[mi]?.tiles[ti] === state.wildTileId;
 }
 
-// Detect 寶歸位: a copy of the wild tile played as itself (no substitute set).
+// Detect 寶歸位: a copy of the wild tile played as itself. That is a wild with
+// no substitute set, or one whose 寶? picker was set to the wild's own face.
 // A stand-in 白 doesn't count, for the same reason as in detectMoBao.
 function detectBaoGuiWei() {
   if (!state.wildTileId) return false;
   for (let mi = 0; mi < state.melds.length; mi++) {
     const tiles = state.melds[mi].tiles;
     for (let ti = 0; ti < tiles.length; ti++) {
-      if (tiles[ti] === state.wildTileId && !state.wildcardSubs[`${mi}-${ti}`]) return true;
+      if (tiles[ti] !== state.wildTileId) continue;
+      const sub = state.wildcardSubs[`${mi}-${ti}`];
+      if (!sub || sub === state.wildTileId) return true;
     }
   }
   return false;
