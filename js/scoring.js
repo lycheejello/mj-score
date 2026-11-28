@@ -85,12 +85,16 @@ const detectors = {
       suitGroups[s].push(m);
     }
     for (const [, grp] of Object.entries(suitGroups)) {
-      const vals = grp.map(m => m.tiles.map(val).sort((a,b) => a-b));
-      const has111 = vals.some(v => v[0]===1 && v[1]===1 && v[2]===1);
-      const has999 = vals.some(v => v[0]===9 && v[1]===9 && v[2]===9);
-      const has123 = vals.some(v => v[0]===1 && v[1]===2 && v[2]===3);
-      const has789 = vals.some(v => v[0]===7 && v[1]===8 && v[2]===9);
-      if ((has111 && has999) || (has123 && has789)) return true;
+      // First three sorted values, so a kong of 1s still reads as 1,1,1
+      const keys = grp.map(m => m.tiles.map(val).sort((a,b) => a-b).slice(0, 3).join());
+      const count = (k) => keys.filter(x => x === k).length;
+      if (count('1,1,1') && count('9,9,9')) return true;
+      // An 一條龍 (123+456+789) already pays for its 123 and 789, so they don't
+      // count again here. A second 123 and 789 in the same suit still would.
+      let n123 = count('1,2,3');
+      let n789 = count('7,8,9');
+      if (n123 && n789 && count('4,5,6')) { n123--; n789--; }
+      if (n123 && n789) return true;
     }
     return false;
   },
