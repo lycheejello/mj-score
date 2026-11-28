@@ -1332,8 +1332,13 @@ function bindEvents() {
   document.getElementById('paste-sheet').addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closePasteSheet();
   });
-  document.getElementById('paste-text').addEventListener('input', () => {
+  document.getElementById('paste-text').addEventListener('input', (e) => {
     document.getElementById('paste-errors').style.display = 'none';
+    // A URL-encoded paste (wild:%20p7%0A...) shows as plain hand text at once,
+    // so it reads right before Load hand rather than looking broken
+    const box = e.target;
+    const decoded = decodeEncodedHandText(box.value);
+    if (decoded !== box.value) box.value = decoded;
   });
 
   document.querySelectorAll('.ruleset-btn').forEach(btn =>
