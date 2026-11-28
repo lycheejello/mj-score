@@ -22,6 +22,17 @@ const HAND_TEXT_TILE_SHAPE  = /^\*?[bmpzf]\d+(>\S*)?$/i;  // looks like a tile, 
 const HAND_TEXT_TILE        = /^(\*)?([bmpz][1-9])(?:>([bmpz][1-9]))?$/;
 const HAND_TEXT_COND_KEYS   = /^(won|dealer|wintype|instant|flowerspecial|nigu)\b/i;
 
+// Some copy paths (a share sheet, a link, a phone's clipboard sync) hand the
+// text over URL-encoded, so a paste arrives as "wild:%20p7%0A1%20%E6%9A%97...".
+// Hand text never contains %20 or %0A itself, so seeing either means decode.
+function decodeEncodedHandText(text) {
+  if (!/%(20|0a)/i.test(text)) return text;
+  // Decode run by run, so one stray % does not stop the rest from decoding
+  return text.replace(/\+/g, ' ').replace(/(%[0-9a-f]{2})+/gi, run => {
+    try { return decodeURIComponent(run); } catch { return run; }
+  });
+}
+
 function parseHandText(text, options = {}) {
   const errors = [];
   const melds = [];       // { tiles, concealed, subs, win, line }
@@ -30,7 +41,7 @@ function parseHandText(text, options = {}) {
   let flowers = [];
   const conditions = {};
 
-  const lines = String(text || '').split(/\r?\n/);
+  const lines = decodeEncodedHandText(String(text || '')).split(/\r?\n/);
   for (let n = 0; n < lines.length; n++) {
     const where = `Line ${n + 1}`;
     // Chat apps and code blocks add bullets, backticks and odd spaces
