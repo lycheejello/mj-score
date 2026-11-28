@@ -16,7 +16,7 @@ Install as a PWA from Chrome/Safari for offline use and a home-screen icon.
 
 ## How to score a hand
 
-1. **Set the wild tile 寶** (optional): tap the **Wild tile** button at the top and pick the wild, which is the tile flipped from the back of the wall plus one (see [docs/setup.md](docs/setup.md)). Each placed wild gets a 寶→ button to mark what it stands in for. When the wild is a number tile, 白 (z7) takes the place of its natural face; when the wild is a wind or dragon, 白 stays an ordinary 白.
+1. **Set the wild tile 寶** (optional): tap the **Wild tile** button at the top and pick the wild, which is the tile flipped from the back of the wall plus one (see [docs/setup.md](docs/setup.md)). Each placed wild gets a 寶→ button to mark what it stands in for. When the wild is a number tile, 白 (z7) takes the place of its natural face as an ordinary tile, so it never counts as a wild (no 摸寶 or 寶歸位); when the wild is a wind or dragon, 白 stays an ordinary 白.
 
 2. **Fill the melds** — tap an empty meld slot to activate it (gold highlight), then tap tiles in the palette to fill it. Tap the same slot again, or the empty grid area, to deselect. The slot auto-deselects once it's full (3 tiles for sequence, 4 for kang, 2 for pair); a 3-tile pung stays active in case you want to grow it to a kang. The app auto-detects the meld type (順 sequence / 刻 pung / 槓 kang). Toggle 🙈/👁 on each meld to mark it concealed or exposed. A kang's 4th tile does not count toward the 17-tile total.
 
@@ -30,7 +30,7 @@ Install as a PWA from Chrome/Safari for offline use and a home-screen icon.
 
 7. **Calculate →** — shows total fan and a full rule-by-rule breakdown.
 
-8. **⧉ Copy text** (results screen): copies the hand and its score as plain text, with the app version. Tiles are written as ids, `*` marks the winning tile, and a wild is written as `a>b` (so `z1>m7` is a wild 東 played as 7萬). Paste it into a bug report or a chat instead of a screenshot.
+8. **⧉ Copy text** (results screen): copies the hand and its score as plain text, with the app version. Tiles are written as ids, `*` marks the winning tile, and a tile played as something else is written as `a>b`: `z1>m7` is a wild 東 played as 7萬, and `z7>m2` is 白 standing in for 2萬. Paste it into a bug report or a chat instead of a screenshot.
 
 Use **🎲 Sample** to load a preset hand and jump straight to calculating.
 

@@ -86,22 +86,21 @@ function clearMeldWildSubs(meldIndex) {
   }
 }
 
-// Detect 摸寶 — the winning tile itself is a wild (a stand-in 白 or the wild tile).
+// Detect 摸寶: the winning tile is a copy of the wild tile.
+// A stand-in 白 is an ordinary tile (the wild's natural face), not a wild, so it never counts.
 function detectMoBao() {
   if (!state.wildTileId || !state.winningTile) return false;
   const [mi, ti] = state.winningTile.split('-').map(Number);
-  const id = state.melds[mi]?.tiles[ti];
-  return (id === 'z7' && baiStandsIn()) || id === state.wildTileId;
+  return state.melds[mi]?.tiles[ti] === state.wildTileId;
 }
 
-// Detect 寶歸位 — wild tile placed and used as its own identity (no substitute set).
-// A stand-in 白 always resolves to the wild tile, so it counts too.
+// Detect 寶歸位: a copy of the wild tile played as itself (no substitute set).
+// A stand-in 白 doesn't count, for the same reason as in detectMoBao.
 function detectBaoGuiWei() {
   if (!state.wildTileId) return false;
   for (let mi = 0; mi < state.melds.length; mi++) {
     const tiles = state.melds[mi].tiles;
     for (let ti = 0; ti < tiles.length; ti++) {
-      if (tiles[ti] === 'z7' && baiStandsIn()) return true;
       if (tiles[ti] === state.wildTileId && !state.wildcardSubs[`${mi}-${ti}`]) return true;
     }
   }
@@ -239,9 +238,10 @@ function detectWaitType() {
   const [mi, ti] = state.winningTile.split('-').map(Number);
   const meld = state.melds[mi];
 
+  // Only a real wild playing as something else counts. A stand-in 白 is an ordinary tile.
   const meldUsesWildSub = (m, idx) => {
     const r = resolveWilds(m.tiles, idx);
-    return m.tiles.some((origId, i) => origId !== r[i]);
+    return m.tiles.some((origId, i) => origId === state.wildTileId && origId !== r[i]);
   };
 
   // Pair slot → single-out by definition
@@ -1097,6 +1097,7 @@ function handToText() {
   const [wtMi, wtTi] = state.winningTile ? state.winningTile.split('-').map(Number) : [];
   const resolvedName = (id) => `${id} ${tileName(id)}`;
 
+  // Tiles that play as something else: a wild, or 白 standing in for the wild's face
   const isWild = (id) => !!state.wildTileId && (id === state.wildTileId || (id === 'z7' && baiStandsIn()));
 
   const typeLabel = { sequence: '順', pung: '刻', kang: '槓' };
@@ -1133,7 +1134,7 @@ function handToText() {
   for (const r of rows) {
     if (r.fanEarned > 0) lines.push(`  ${r.chinese} ${r.id} ${r.fanEarned}${r.dealerOnly ? ' (dealer only)' : ''}`);
   }
-  lines.push('key: *winning tile, a>b wild a played as b, 暗 concealed, 明 exposed');
+  lines.push('key: *winning tile, a>b a played as b (a wild, or 白 in the wild\'s place), 暗 concealed, 明 exposed');
   return lines.join('\n');
 }
 
