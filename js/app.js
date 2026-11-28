@@ -78,6 +78,13 @@ function resolveWilds(tiles, meldIndex) {
   });
 }
 
+// Which tiles of a meld are wilds standing in for another tile. A wild played
+// as itself and a stand-in 白 are ordinary copies of their tile, so they are false.
+function wildSubFlags(tiles, meldIndex) {
+  const resolved = resolveWilds(tiles, meldIndex);
+  return tiles.map((id, i) => id === state.wildTileId && resolved[i] !== id);
+}
+
 // Clear all wildcard subs for a meld (called when a tile is removed)
 function clearMeldWildSubs(meldIndex) {
   const prefix = `${meldIndex}-`;
@@ -242,10 +249,7 @@ function detectWaitType() {
   const meld = state.melds[mi];
 
   // Only a real wild playing as something else counts. A stand-in 白 is an ordinary tile.
-  const meldUsesWildSub = (m, idx) => {
-    const r = resolveWilds(m.tiles, idx);
-    return m.tiles.some((origId, i) => origId === state.wildTileId && origId !== r[i]);
-  };
+  const meldUsesWildSub = (m, idx) => wildSubFlags(m.tiles, idx).some(Boolean);
 
   // Pair slot → single-out by definition
   if (mi === 5) {
@@ -1288,9 +1292,11 @@ function buildLiveHand() {
     ? (c.wonFrom === 'self' ? 'ban_qiu' : 'quan_qiu') : 'none';
   return {
     melds: state.melds.slice(0, 5).map((m, i) => ({
-      tiles: resolveWilds([...m.tiles], i), type: m.type, concealed: m.concealed
+      tiles: resolveWilds([...m.tiles], i), type: m.type, concealed: m.concealed,
+      wild: wildSubFlags(m.tiles, i)
     })),
     pair: resolveWilds([...state.melds[5].tiles], 5),
+    pairWild: wildSubFlags(state.melds[5].tiles, 5),
     flowers: [],
     conditions: { ...c, menQing, allFrontType, dealerBonus: dealerBonus(c), hasWildTile: !!state.wildTileId, moBao: detectMoBao(), baoGuiWei: detectBaoGuiWei(), waitType: detectWaitType() }
   };
