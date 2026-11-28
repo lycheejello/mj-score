@@ -13,7 +13,7 @@ the winning tile).
                 West 西
                 (across)
 
-  South 南                    North 北
+  North 北                    South 南
   (your left)                 (your right)
 
                 East 東
@@ -22,9 +22,9 @@ the winning tile).
 
 Three rules cover almost every "which way?" question:
 
-- **Turns go to the left** (clockwise seen from above), round the compass:
-  東 → 南 → 西 → 北. The player on your left plays after you.
-- **Dice are counted in turn order, to the left, starting from the dealer as 1.**
+- **Turns go counterclockwise** (to the right): 東 → 南 → 西 → 北. The player
+  on your right plays after you.
+- **Dice are counted counterclockwise, in turn order, starting from the dealer as 1.**
 - **Tiles come off the wall clockwise.** Facing a wall as its owner, tiles
   are taken moving right to left.
 
@@ -37,10 +37,11 @@ first game of the night. A missing tile throws off the wall count.
 ## 2. Seating
 
 Shuffle one each of 東 南 西 北 face down and each player draws one. Everyone
-sits on the compass side of the table that matches their tile: 東 east, 南
-south, 西 west and 北 north.
+sits in the seat of the wind they drew: 東 on the compass east side, 南 on
+東's right, 西 across and 北 on 東's left.
 
-Sitting by compass puts 南 on 東's left and 北 on 東's right.
+Mahjong seats mirror a real compass, so 南 ends up on the compass north side
+and 北 on the south.
 
 ## 3. First dealer 起莊
 
@@ -53,15 +54,15 @@ of them, and the four walls are pushed together into a square.
 
 ## 5. Breaking the wall 開門
 
-The dealer rolls three dice (a total of 3 to 18) and counts in turn order (to
-the left) from themselves to find whose wall is broken:
+The dealer rolls three dice (a total of 3 to 18) and counts counterclockwise (in
+turn order) from themselves to find whose wall is broken:
 
 | Dice total | Wall |
 | --- | --- |
 | 5, 9, 13, 17 | Dealer's own (莊家) |
-| 6, 10, 14, 18 | Next player, on the left (下家) |
+| 6, 10, 14, 18 | Next player, on the right (下家) |
 | 3, 7, 11, 15 | Across (對家) |
-| 4, 8, 12, 16 | Previous player, on the right (上家) |
+| 4, 8, 12, 16 | Previous player, on the left (上家) |
 
 On that wall, count the same number of stacks **from the right end** (as its
 owner sees it) and break there.
@@ -71,8 +72,8 @@ stacks to the right of the break are the **tail 牌尾**, the end of the wall,
 used for replacement draws.
 
 *Example:* the dice total 10. The wall is the next player's, on the dealer's
-left. Count 10 stacks in from the right end of that wall and break. The dealer takes the next 2 stacks to the
-left.
+right. Count 10 stacks in from the right end of that wall and break. The
+dealer takes the next 2 stacks to the left.
 
 ## 6. Dealing
 
@@ -112,7 +113,7 @@ wilds, so a 白 plays as an ordinary 6萬. When the wild is any wind or dragon,
 On your turn, draw one tile from the wall (clockwise, continuing from the
 deal), then discard one. On any discard, players can claim it out of turn:
 
-- **吃 chow**: only from the player on your right (the one who just played
+- **吃 chow**: only from the player on your left (the one who just played
   before you).
 - **碰 pung / 槓 kong**: from anyone.
 - **Priority**: 胡 beats 碰 and 槓, which beat 吃.
@@ -135,7 +136,7 @@ tiles (8 stacks), which are never drawn. That is a draw game 流局.
 
 If the dealer wins, or the hand is a draw, the dealer stays and the streak
 goes up (連莊, the 連一拉一 count in the app). Otherwise the deal passes to
-the next player, on the dealer's left.
+the next player, on the dealer's right.
 
 Play goes in wind rounds: 東風圈, then 南風圈, 西風圈 and 北風圈. A round moves
 on once every player has dealt, and the game ends after the 北 round.

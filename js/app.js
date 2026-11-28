@@ -418,13 +418,13 @@ async function init() {
 
 const WALL_STACKS = 18;
 // Dice count in turn order with the dealer as 1, so (total - 1) % 4 picks the wall.
-// MJ Crew plays to the left, so the next player (下家) sits on the dealer's left.
+// Play goes counterclockwise, so the next player (下家) sits on the dealer's right.
 // Positions are relative to the dealer because the deal moves round the table.
 const WALL_OWNERS = [
   { pos: 'bottom', zh: '莊家', name: "the dealer's own wall",      where: 'in front of the dealer' },
-  { pos: 'left',   zh: '下家', name: "the next player's wall",     where: "on the dealer's left" },
+  { pos: 'right',  zh: '下家', name: "the next player's wall",     where: "on the dealer's right" },
   { pos: 'top',    zh: '對家', name: 'the wall across',             where: 'across from the dealer' },
-  { pos: 'right',  zh: '上家', name: "the previous player's wall", where: "on the dealer's right" },
+  { pos: 'left',   zh: '上家', name: "the previous player's wall", where: "on the dealer's left" },
 ];
 
 function clampDice(n) {
@@ -458,7 +458,7 @@ function renderWallHelper() {
   document.getElementById('wall-helper-out').innerHTML = `
     <div class="wall-helper-result">
       <div class="seat-map mini" aria-hidden="true">
-        ${seat('top', '對')}${seat('left', '下')}${seat('right', '上')}${seat('bottom', '莊')}
+        ${seat('top', '對')}${seat('left', '上')}${seat('right', '下')}${seat('bottom', '莊')}
       </div>
       <div class="wall-helper-text">
         <div class="wall-helper-big">Break ${owner.name}</div>

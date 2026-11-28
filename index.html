@@ -223,15 +223,15 @@
       <div class="setup-body">
         <div class="seat-map" aria-hidden="true">
           <div class="seat seat-top">西 West<small>across</small></div>
-          <div class="seat seat-left">南 South<small>your left</small></div>
-          <div class="seat-center">↻<small>turns</small></div>
-          <div class="seat seat-right">北 North<small>your right</small></div>
+          <div class="seat seat-left">北 North<small>your left</small></div>
+          <div class="seat-center">↺<small>turns</small></div>
+          <div class="seat seat-right">南 South<small>your right</small></div>
           <div class="seat seat-bottom">東 East<small>dealer, you</small></div>
         </div>
         <ul>
-          <li><b>Turns go to the left</b> (clockwise seen from above), round the compass:
-            東 → 南 → 西 → 北. The player on your left plays after you.</li>
-          <li><b>Dice count in turn order</b>, to the left, starting with the dealer as 1.</li>
+          <li><b>Turns go counterclockwise</b> (to the right): 東 → 南 → 西 → 北.
+            The player on your right plays after you.</li>
+          <li><b>Dice count counterclockwise</b>, in turn order, starting with the dealer as 1.</li>
           <li><b>Tiles come off the wall clockwise.</b> Facing a wall as its owner, take tiles moving right to left.</li>
         </ul>
       </div>
@@ -250,9 +250,10 @@
       <h2 class="rules-category-header">2. Seating 座位</h2>
       <div class="setup-body">
         <p>Shuffle one each of 東 南 西 北 face down and each player draws one.
-        Everyone sits on the compass side of the table that matches their tile:
-        東 east, 南 south, 西 west and 北 north.</p>
-        <p class="setup-aside">Sitting by compass puts 南 on 東's left and 北 on 東's right.</p>
+        Everyone sits in the seat of the wind they drew: 東 on the compass east
+        side, 南 on 東's right, 西 across and 北 on 東's left.</p>
+        <p class="setup-aside">Mahjong seats mirror a real compass, so 南 ends up on the
+        compass north side and 北 on the south.</p>
       </div>
     </section>
 
@@ -274,7 +275,7 @@
     <section class="setup-section">
       <h2 class="rules-category-header">5. Breaking the wall 開門</h2>
       <div class="setup-body">
-        <p>The dealer rolls three dice and counts in turn order (to the left),
+        <p>The dealer rolls three dice and counts counterclockwise (in turn order),
         starting with themselves as 1, to find whose wall to break. On that wall, count the same
         number of stacks in from the <b>right end</b> (as its owner sees it) and break there.</p>
         <p>The dealer takes the next 2 stacks to the left of the break. The counted
@@ -297,9 +298,9 @@
           <thead><tr><th>Dice total</th><th>Break this wall</th></tr></thead>
           <tbody>
             <tr><td>5, 9, 13, 17</td><td>Dealer's own (莊家)</td></tr>
-            <tr><td>6, 10, 14, 18</td><td>Next player, on the left (下家)</td></tr>
+            <tr><td>6, 10, 14, 18</td><td>Next player, on the right (下家)</td></tr>
             <tr><td>3, 7, 11, 15</td><td>Across (對家)</td></tr>
-            <tr><td>4, 8, 12, 16</td><td>Previous player, on the right (上家)</td></tr>
+            <tr><td>4, 8, 12, 16</td><td>Previous player, on the left (上家)</td></tr>
           </tbody>
         </table>
       </div>
@@ -350,7 +351,7 @@
         <p>On your turn, draw one tile from the wall (clockwise, carrying on from the
         deal), then discard one. Anyone can claim a discard out of turn:</p>
         <ul>
-          <li><b>吃 chow</b>: only from the player on your right (the one who played just before you).</li>
+          <li><b>吃 chow</b>: only from the player on your left (the one who played just before you).</li>
           <li><b>碰 pung and 槓 kong</b>: from anyone.</li>
           <li><b>Priority</b>: 胡 beats 碰 and 槓, which beat 吃.</li>
           <li><b>Two players 胡 on one tile</b>: only the one next in turn after the
@@ -382,7 +383,7 @@
       <div class="setup-body">
         <p>If the dealer wins, or the hand is a draw, the dealer stays and the streak
         goes up (the 連一拉一 count in the app). Otherwise the deal passes to the next
-        player, on the dealer's left.</p>
+        player, on the dealer's right.</p>
         <p>Play goes in wind rounds: 東風圈, then 南風圈, 西風圈 and 北風圈. A round
         moves on once every player has dealt, and the game ends after the 北 round.</p>
         <p>Rounds don't add fan: a wind pung scores 1 (字) whatever the round.</p>
