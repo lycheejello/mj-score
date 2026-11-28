@@ -417,13 +417,14 @@ async function init() {
 // ── Setup screen: wall helper ─────────────────────────────────────────────────
 
 const WALL_STACKS = 18;
-// Dice count counterclockwise with the dealer as 1, so (total - 1) % 4 picks the wall.
-// The dealer always sits 東, so the seat winds line up with these positions.
+// Dice count in turn order with the dealer as 1, so (total - 1) % 4 picks the wall.
+// MJ Crew plays to the left, so the next player (下家) sits on the dealer's left.
+// Positions are relative to the dealer because the deal moves round the table.
 const WALL_OWNERS = [
-  { seat: 'e', zh: '東', where: "The dealer's own wall" },
-  { seat: 's', zh: '南', where: "The wall on the dealer's right" },
-  { seat: 'w', zh: '西', where: 'The wall across from the dealer' },
-  { seat: 'n', zh: '北', where: "The wall on the dealer's left" },
+  { pos: 'bottom', zh: '莊家', name: "the dealer's own wall",      where: 'in front of the dealer' },
+  { pos: 'left',   zh: '下家', name: "the next player's wall",     where: "on the dealer's left" },
+  { pos: 'top',    zh: '對家', name: 'the wall across',             where: 'across from the dealer' },
+  { pos: 'right',  zh: '上家', name: "the previous player's wall", where: "on the dealer's right" },
 ];
 
 function clampDice(n) {
@@ -448,7 +449,7 @@ function renderWallHelper() {
     strip += `<div class="${cls}">${label}</div>`;
   }
 
-  const seat = (s, zh) => `<div class="seat seat-${s}${s === owner.seat ? ' hit' : ''}">${zh}</div>`;
+  const seat = (pos, zh) => `<div class="seat seat-${pos}${pos === owner.pos ? ' hit' : ''}">${zh}</div>`;
   const dealNote =
     breakAt >= 2 ? 'The dealer takes the 2 gold stacks just left of the break, and the deal carries on to the left.'
     : breakAt === 1 ? 'The dealer takes the last stack on this wall and the first stack of the next wall clockwise.'
@@ -457,11 +458,11 @@ function renderWallHelper() {
   document.getElementById('wall-helper-out').innerHTML = `
     <div class="wall-helper-result">
       <div class="seat-map mini" aria-hidden="true">
-        ${seat('w', '西')}${seat('n', '北')}${seat('s', '南')}${seat('e', '東')}
+        ${seat('top', '對')}${seat('left', '下')}${seat('right', '上')}${seat('bottom', '莊')}
       </div>
       <div class="wall-helper-text">
-        <div class="wall-helper-big">Break ${owner.zh}'s wall</div>
-        ${owner.where}. Count ${total} stacks in from its right end.
+        <div class="wall-helper-big">Break ${owner.name}</div>
+        ${owner.zh}, ${owner.where}. Count ${total} stacks in from its right end.
       </div>
     </div>
     <div class="wall-strip-labels"><span>left end</span><span>count from the right end</span></div>
