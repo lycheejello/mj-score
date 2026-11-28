@@ -34,6 +34,8 @@ Install as a PWA from Chrome/Safari for offline use and a home-screen icon.
 
 Use **🎲 Sample** to load a preset hand and jump straight to calculating.
 
+**Setup 開局** (beside View Rules) covers the table procedure: seating, breaking the wall, dealing, the wild tile, play and paying. Its wall helper takes the dice total and shows whose wall to break and where. The text is a draft in [docs/setup.md](docs/setup.md); lines marked *To confirm* are still guesses.
+
 ## Scoring rules
 
 Rules are loaded at runtime from `data/scoring.csv`. Each row is one rule:
