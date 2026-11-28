@@ -39,9 +39,9 @@ wu_an_ke,Pung,五暗楷,Wǔ àn kǎi,All 5 melds are concealed pungs/kongs,40,au
 peng_peng_hu,Pung,碰碰胡,Pèng pèng hú,All pungs/kongs + 1 pair,15,auto,
 ming_gang,Kang,明槓,Míng gàng,Exposed kong,1,count,fan_per=1; count = number of exposed kongs
 an_gang,Kang,暗槓,Àn gàng,Concealed kong,2,count,fan_per=2; count = number of concealed kongs
-si_gui_yi,Kang,四歸一,Sì guī yī,Break one kong into sequence (1234+444),2,auto,
-si_gui_er,Kang,四歸二,Sì guī èr,Break kong twice (123+123+33),5,auto,
-si_gui_san,Kang,四歸三,Sì guī sān,Break kong three times (123+123+234+345),10,auto,
+si_gui_yi,Kang,四歸一,Sì guī yī,All 4 copies of one tile split over 2 groups (444+345),2,auto,Not a declared kang; a wild standing in for the tile is not a copy
+si_gui_er,Kang,四歸二,Sì guī èr,All 4 copies of one tile split over 3 groups (123+123+33),5,auto,Not a declared kang; a wild standing in for the tile is not a copy
+si_gui_san,Kang,四歸三,Sì guī sān,All 4 copies of one tile split over 4 groups (123+123+234+345),10,auto,Not a declared kang; a wild standing in for the tile is not a copy
 yi_ban_gao,Repeated Patterns,一般高,Yībān gāo,Two identical sequences in same suit (123+123),3,auto,
 wei_ba,Repeated Patterns,尾巴,Wěibā,Three consecutive numbers — two as pung and third as pair (111+222+33),5,auto,
 san_xiang_feng,Repeated Patterns,三相逢,Sān xiàng féng,Same sequence in all 3 suits OR same pung in 3 suits OR 3 consecutive pungs in 1 suit,10,auto,

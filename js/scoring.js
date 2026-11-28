@@ -2,8 +2,12 @@
 //
 // Input: hand object produced by app.js
 // {
-//   melds: [ { tiles:[id,...], type:'sequence'|'pung'|'kang', concealed:bool }, ... ],
+//   melds: [ { tiles:[id,...], type:'sequence'|'pung'|'kang', concealed:bool,
+//              wild:[bool,...] }, ... ],
 //   pair:  [ id, id ],
+//   pairWild: [bool, bool],
+//   (tiles are as played, wilds already resolved; wild[i] marks a wild
+//    standing in for another tile, so rules that need real copies can skip it)
 //   flowers: [id, ...],
 //   conditions: { dealerBonus, dealerStreak, ziMo, menQing, allFrontType,
 //                 winType, instantWin, wildcards, moBao, baoGuiWei,
@@ -55,6 +59,27 @@ function allOneSuitPlusHonors(hand) {
 
 function concealedPungCount(hand) {
   return hand.melds.filter(m => m.tiles.length > 0 && m.concealed && m.type !== 'sequence').length;
+}
+
+// 四歸 (four return): all four copies of one tile held without declaring them a
+// kang, split over the melds and the pair. 444 + 345 is two groups (四歸一),
+// 123 + 123 + 33 is three (四歸二), 123 + 123 + 234 + 345 is four (四歸三).
+// A declared kang is not split, so it is left out. A wild standing in for the
+// tile is not a real copy; a wild played as itself and a stand-in 白 are.
+// Returns, for each tile with all four copies, how many groups they sit in.
+function siGuiSpreads(hand) {
+  const groups = [
+    ...hand.melds.filter(m => m.type !== 'kang').map(m => ({ tiles: m.tiles, wild: m.wild })),
+    { tiles: hand.pair, wild: hand.pairWild },
+  ];
+  const copies = {};
+  const spread = {};
+  for (const g of groups) {
+    const real = g.tiles.filter((_, i) => !g.wild?.[i]);
+    for (const id of real) copies[id] = (copies[id] || 0) + 1;
+    for (const id of new Set(real)) spread[id] = (spread[id] || 0) + 1;
+  }
+  return Object.keys(copies).filter(id => copies[id] === 4).map(id => spread[id]);
 }
 
 // ── Auto Detectors ────────────────────────────────────────────────────────────
@@ -247,51 +272,11 @@ const detectors = {
     return hand.melds.every(m => m.type !== 'sequence');
   },
 
-  // Kang — count returned, handled by scoring loop
-  si_gui_yi(hand) {
-    // A kang broken into a sequence (e.g. 1234+444 → pair 33 is impossible here;
-    // detect as: a kang tile set where same value appears in a sequence meld)
-    // Simplified: check if any kang tile value appears as the low/high of a seq in same suit
-    let count = 0;
-    for (const m of hand.melds) {
-      if (m.type !== 'kang') continue;
-      const s = meldSuit(m); const v = val(m.tiles[0]);
-      const hasSeqWith = hand.melds.some(m2 =>
-        m2.type === 'sequence' && meldSuit(m2) === s &&
-        m2.tiles.map(val).includes(v)
-      );
-      if (hasSeqWith) count++;
-    }
-    return count;
-  },
-
-  si_gui_er(hand) {
-    let count = 0;
-    for (const m of hand.melds) {
-      if (m.type !== 'kang') continue;
-      const s = meldSuit(m); const v = val(m.tiles[0]);
-      const seqs = hand.melds.filter(m2 =>
-        m2.type === 'sequence' && meldSuit(m2) === s &&
-        m2.tiles.map(val).includes(v)
-      );
-      if (seqs.length >= 2) count++;
-    }
-    return count;
-  },
-
-  si_gui_san(hand) {
-    let count = 0;
-    for (const m of hand.melds) {
-      if (m.type !== 'kang') continue;
-      const s = meldSuit(m); const v = val(m.tiles[0]);
-      const seqs = hand.melds.filter(m2 =>
-        m2.type === 'sequence' && meldSuit(m2) === s &&
-        m2.tiles.map(val).includes(v)
-      );
-      if (seqs.length >= 3) count++;
-    }
-    return count;
-  },
+  // 四歸: all four copies of one tile split over 2, 3 or 4 groups. Each returns
+  // how many tiles qualify at its level, so a tile pays one level only.
+  si_gui_yi(hand)  { return siGuiSpreads(hand).filter(n => n === 2).length; },
+  si_gui_er(hand)  { return siGuiSpreads(hand).filter(n => n === 3).length; },
+  si_gui_san(hand) { return siGuiSpreads(hand).filter(n => n === 4).length; },
 
   // Repeated Patterns
   yi_ban_gao(hand) {
