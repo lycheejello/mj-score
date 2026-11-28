@@ -745,6 +745,16 @@ header h1 {
   color: var(--gold);
   line-height: 1;
 }
+.dealer-pays {
+  margin-top: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: rgba(255,255,255,0.85);
+}
+.dealer-only-note {
+  color: var(--tile-shadow);
+  font-weight: 600;
+}
 
 .results-hand-preview {
   background: rgba(0,0,0,0.25);
