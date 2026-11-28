@@ -16,9 +16,11 @@ python -m http.server
 
 ## How to score a hand
 
-1. **Set the wild tile 寶** (optional): tap the **Wild tile** button at the top and pick the wild, which is the tile flipped from the back of the wall plus one (see [docs/setup.md](docs/setup.md)). Each placed wild gets a 寶→ button to mark what it stands in for. When the wild is a number tile, 白 (z7) takes the place of its natural face as an ordinary tile, so it never counts as a wild (no 摸寶 or 寶歸位); when the wild is a wind or dragon, 白 stays an ordinary 白.
+1. **Set the wild tile 寶** (optional): tap the **Wild tile** button at the top and pick the wild, which is the tile flipped from the back of the wall plus one (see [docs/setup.md](docs/setup.md)). Each placed wild gets a 寶? button to mark what it stands in for; leave it, or pick the wild's own face (the button then reads 寶歸位), when the wild plays itself. When the wild is a number tile, 白 (z7) takes the place of its natural face as an ordinary tile, so it never counts as a wild (no 摸寶 or 寶歸位); when the wild is a wind or dragon, 白 stays an ordinary 白.
 
-2. **Fill the melds** — tap an empty meld slot to activate it (gold highlight), then tap tiles in the palette to fill it. Tap the same slot again, or the empty grid area, to deselect. The slot auto-deselects once it's full (3 tiles for sequence, 4 for kang, 2 for pair); a 3-tile pung stays active in case you want to grow it to a kang. The app auto-detects the meld type (順 sequence / 刻 pung / 槓 kang). Toggle 🙈/👁 on each meld to mark it concealed or exposed. A kang's 4th tile does not count toward the 17-tile total.
+2. **Fill the melds** — tap an empty meld slot to activate it (gold highlight), then tap tiles in the palette to fill it. Tap the same slot again, or the empty grid area, to deselect. The slot auto-deselects once it's full (3 tiles for sequence, 4 for kang, 2 for pair); a 3-tile pung stays active in case you want to grow it to a kang, and tapping any other tile then starts the next empty meld with it. The app auto-detects the meld type (順 sequence / 刻 pung / 槓 kang). Toggle 🙈/👁 on each meld to mark it concealed or exposed (the pair has no toggle, since no rule reads it). A kang's 4th tile does not count toward the 17-tile total. Removing a tile with × keeps the ★ and the 寶 choices on the tiles they were on.
+
+   For **十三幺**, put the tiles in any slots: the app recognises the 13 orphans, the pair and the free meld wherever they sit. For **尼故尼故**, turn it on under Special Wins and put the 17 tiles in any slots.
 
 3. **Mark the winning tile** — tap any placed tile to star it (★). This is required before calculating.
 
@@ -28,11 +30,13 @@ python -m http.server
 
 6. **Special Wins** (collapsible panel): win type, instant-win bonuses, flower specials and seven pairs.
 
-7. **Calculate →** — shows total fan and a full rule-by-rule breakdown.
+7. **Calculate →** — shows total fan and a full rule-by-rule breakdown. It needs all 17 tiles, every meld a sequence, pung or kang and the pair two of a kind (十三幺 and 尼故尼故 aside), and says what is missing otherwise. The live score under the melds appears once the hand is complete. For 十三幺 and 尼故尼故 the rules that read melds, the pair or the wait do not apply; 十三幺 also drops 五門齊.
 
-8. **⧉ Copy text** (results screen): copies the hand and its score as plain text, with the app version. Tiles are written as ids, `*` marks the winning tile, and a tile played as something else is written as `a>b`: `z1>m7` is a wild 東 played as 7萬, and `z7>m2` is 白 standing in for 2萬. Paste it into a bug report or a chat instead of a screenshot.
+8. **⧉ Copy text** (results screen): copies the hand and its score as plain text, with the app version. Tiles are written as ids, `*` marks the winning tile, and a tile played as something else is written as `a>b`: `z1>m7` is a wild 東 played as 7萬, and `z7>m2` is 白 standing in for 2萬. The last line before the total also records the base points (`base: 5`) for whoever reads it; pasting the text back uses the device's own 底. Paste it into a bug report or a chat instead of a screenshot.
 
-Use **🎲 Sample** to load a preset hand and jump straight to calculating.
+Use **🎲 Sample** to load a preset hand and jump straight to calculating. **Clear**, **Start Over** and Sample put every condition back to its default, Special Wins included, and keep only 底.
+
+The hand you are entering is saved on the device after every change, so closing the app or an update reloading it brings the hand back. Clear empties it.
 
 **📋 Paste hand** (at the right of the wild tile bar) loads a hand written as text, the reverse of ⧉ Copy text. It replaces the current hand. A full Copy text pastes as is, and so does a shorter hand like this one:
 
@@ -48,7 +52,7 @@ flowers: f1, f6
 won: self-draw · dealer: the winner (streak 1)
 ```
 
-One meld per line, `*` on the winning tile, `明` for an exposed meld (`暗` or nothing is concealed), and `a>b` for a wild played as something else. The meld numbers and the 順/刻/槓 labels are optional, since the app works out the type from the tiles. Anything the text leaves out goes back to its default: no wild, no flowers, a discard win, the dealer not involved. If the text has a mistake (a tile id that does not exist, five of one tile, two winning tiles), the sheet lists it by line and nothing loads. The parser is `js/hand-text.js`.
+One meld per line, `*` on the winning tile, tiles separated by spaces or commas. Tiles can also be written as the app labels them (`B4`, `M4`, `C4` for circles) or in Chinese (`4餅`, `4筒`, `四萬`, `7條`, `7索`, `東`, `白`). Write `明` for an exposed meld (`暗` or nothing is concealed) and `a>b` for a wild played as something else. The meld numbers and the 順/刻/槓 labels are optional, since the app works out the type from the tiles. Anything the text leaves out goes back to its default: no wild, no flowers, a discard win, the dealer not involved. If the text has a mistake (a tile id that does not exist, five of one tile, two winning tiles), the sheet lists it by line and nothing loads. The parser is `js/hand-text.js`.
 
 **Setup 開局** (beside View Rules) covers the table procedure: seating, breaking the wall, dealing, the wild tile, play and paying. Its wall helper takes the dice total and shows whose wall to break and where. The same text is in [docs/setup.md](docs/setup.md).
 
@@ -80,6 +84,7 @@ To adjust or add rules, edit `data/scoring.csv`. Auto-detected rules also need a
 index.html          app shell and all screens
 manifest.json       PWA manifest (name, icons)
 sw.js               service worker (network first, cache as the offline fallback)
+_headers            Cloudflare Pages headers: every file revalidated on each load
 icons/
   icon.svg          source artwork for the PNG app icons
 css/

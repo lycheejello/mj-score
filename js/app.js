@@ -85,18 +85,36 @@ function wildSubFlags(tiles, meldIndex) {
   return tiles.map((id, i) => id === state.wildTileId && resolved[i] !== id);
 }
 
-// Clear all wildcard subs for a meld (called when a tile is removed)
-function clearMeldWildSubs(meldIndex) {
-  const prefix = `${meldIndex}-`;
-  for (const k of Object.keys(state.wildcardSubs)) {
-    if (k.startsWith(prefix)) delete state.wildcardSubs[k];
+// Take one tile out of a meld. The tiles after it move up one place, and the
+// ★ and the 寶 choices on them move with them, so nothing jumps to another tile.
+function removeTileAt(meldIndex, ti) {
+  const shift = (key) => {
+    const [mi, i] = key.split('-').map(Number);
+    if (mi !== meldIndex || i < ti) return key;
+    return i === ti ? null : `${mi}-${i - 1}`;
+  };
+  if (state.winningTile) state.winningTile = shift(state.winningTile);
+  const subs = {};
+  for (const [key, sub] of Object.entries(state.wildcardSubs)) {
+    const moved = shift(key);
+    if (moved) subs[moved] = sub;
   }
+  state.wildcardSubs = subs;
+  state.melds[meldIndex].tiles.splice(ti, 1);
 }
 
-// Detect 摸寶: the winning tile is a copy of the wild tile.
+// The starred winning tile, if the ★ points at a tile that is still there
+function winningTileExists() {
+  if (!state.winningTile) return false;
+  const [mi, ti] = state.winningTile.split('-').map(Number);
+  return state.melds[mi]?.tiles[ti] !== undefined;
+}
+
+// Detect 摸寶: a self-draw whose winning tile is a copy of the wild tile.
 // A stand-in 白 is an ordinary tile (the wild's natural face), not a wild, so it never counts.
 function detectMoBao() {
   if (!state.wildTileId || !state.winningTile) return false;
+  if (state.conditions.wonFrom !== 'self') return false;
   const [mi, ti] = state.winningTile.split('-').map(Number);
   return state.melds[mi]?.tiles[ti] === state.wildTileId;
 }
@@ -293,13 +311,75 @@ function detectWaitType() {
 
 function maxForSlot(meldIndex) {
   if (meldIndex === 5) return 2;
-  // A 3-tile pung can grow to a 4-tile kang; sequences cap at 3
+  // A 3-tile pung can grow to a 4-tile kang; sequences cap at 3. Read the tiles
+  // as played, so a pung with a 寶 in it can still become a kang.
   const tiles = state.melds[meldIndex].tiles;
   if (tiles.length === 3) {
-    const [a, b, c] = tiles;
+    const [a, b, c] = resolveWilds(tiles, meldIndex);
     return (a === b && b === c) ? 4 : 3;
   }
   return 4;
+}
+
+// Whether a tile tapped in the palette belongs in this slot. A finished pung
+// takes only a 4th of its own tile (or a wild, which can play as it) to become
+// a kang; any other tile is meant for the next meld.
+function slotTakesTile(meldIndex, tileId) {
+  const tiles = state.melds[meldIndex].tiles;
+  if (meldIndex === 5 || tiles.length !== 3) return true;
+  const [a] = resolveWilds(tiles, meldIndex);
+  if (tileId === state.wildTileId) return true;
+  const played = tileId === 'z7' && baiStandsIn() ? state.wildTileId : tileId;
+  return played === a;
+}
+
+// ── Hand Check ────────────────────────────────────────────────────────────────
+// Whether the placed tiles make a hand that can be scored. Calculate and the
+// live score both use it, so neither scores a half-entered or broken hand.
+// 十三幺 and 尼故尼故 are not built from melds: their tiles can sit in any slots.
+// Returns { errors: [...], special: 'shi_san_yao' | 'ni_gu' | null }.
+
+const ORPHAN_IDS = ['b1','b9','m1','m9','p1','p9','z1','z2','z3','z4','z5','z6','z7'];
+
+// 十三幺 in the 17-tile game: one of each of the 13 orphans, one more orphan
+// to pair with, and a meld from the tiles left over.
+function isThirteenOrphans(tiles) {
+  const rest = [...tiles];
+  for (const id of ORPHAN_IDS) {
+    const i = rest.indexOf(id);
+    if (i === -1) return false;
+    rest.splice(i, 1);
+  }
+  return rest.some((id, i) =>
+    ORPHAN_IDS.includes(id) && detectMeldType(rest.filter((_, j) => j !== i)) !== null
+  );
+}
+
+function checkHand() {
+  const errors = [];
+  const placed = getTotalTilesPlaced();
+  if (placed !== 17) errors.push(`The hand has ${placed} of its 17 tiles.`);
+
+  const played = state.melds.flatMap((m, i) => resolveWilds(m.tiles, i));
+  const special = isThirteenOrphans(played) ? 'shi_san_yao'
+                : state.conditions.niGu ? 'ni_gu' : null;
+  if (special) return { errors, special };
+
+  // All 13 orphans but not a 十三幺: say so once, not "not a meld" for every slot
+  if (ORPHAN_IDS.every(id => played.includes(id))) {
+    errors.push('十三幺 needs one more orphan to pair with and a meld from the other 3 tiles.');
+    return { errors, special };
+  }
+
+  for (let i = 0; i < 5; i++) {
+    const m = state.melds[i];
+    if (m.tiles.length > 0 && detectMeldType(resolveWilds(m.tiles, i)) === null) {
+      errors.push(`Meld ${i + 1} is not a sequence, pung or kang.`);
+    }
+  }
+  const pair = resolveWilds(state.melds[5].tiles, 5);
+  if (pair.length === 2 && pair[0] !== pair[1]) errors.push('The pair needs two of the same tile.');
+  return { errors, special };
 }
 
 function isSlotFull(meldIndex) {
@@ -316,16 +396,15 @@ function allSlotsFull() {
 
 const RULESETS = {
   'mj-crew': './data/scoring.csv',
-  'csf':     './data/scoring-en.csv',
 };
 
 const RULESET_LABELS = {
   'mj-crew': 'MJ Crew',
-  'csf':     'CSF Rules',
 };
 
 async function switchRuleset(set) {
-  const file = RULESETS[set] || RULESETS['mj-crew'];
+  if (!RULESETS[set]) set = 'mj-crew';  // e.g. a device that saved a rule set since removed
+  const file = RULESETS[set];
   state.ruleSet = set;
   try {
     const res = await fetch(file);
@@ -419,6 +498,51 @@ async function init() {
   updatePaletteUI();
   updateSelectionHint();
   updateMeldDropTargets();
+  restoreDraft();
+}
+
+// ── Hand in Progress ──────────────────────────────────────────────────────────
+// Saved on the device after every change, so closing the app, iOS dropping it
+// or an update reloading the page does not lose a half-entered hand. Clear
+// empties it. Stored in loadHand's own shape, so restoring is one loadHand call.
+
+const DRAFT_KEY = 'mj-hand-draft';
+
+function saveDraft() {
+  const empty = state.melds.every(m => m.tiles.length === 0) &&
+                !state.wildTileId && state.selectedFlowers.size === 0;
+  const slot = (i) => ({
+    tiles: state.melds[i].tiles,
+    concealed: state.melds[i].concealed,
+    subs: Object.fromEntries(Object.entries(state.wildcardSubs)
+      .filter(([key]) => key.startsWith(`${i}-`))
+      .map(([key, sub]) => [key.split('-')[1], sub])),
+  });
+  const { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu } = state.conditions;
+  try {
+    if (empty) { localStorage.removeItem(DRAFT_KEY); return; }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      wildTileId: state.wildTileId,
+      melds: [0, 1, 2, 3, 4].map(slot),
+      pair: slot(5),
+      winningTile: state.winningTile,
+      flowers: [...state.selectedFlowers],
+      conditions: { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu },
+    }));
+  } catch (e) {
+    // Storage full or blocked (some private modes): the app still works, just unsaved
+  }
+}
+
+function restoreDraft() {
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { /* unreadable: start empty */ }
+  if (!draft || !Array.isArray(draft.melds)) return;
+  try {
+    loadHand(draft);
+  } catch (e) {
+    clearAll();  // a draft from an older build that no longer loads
+  }
 }
 
 // ── Setup screen: wall helper ─────────────────────────────────────────────────
@@ -541,11 +665,19 @@ function onFlowerClick(id, btn) {
     state.selectedFlowers.add(id);
     btn.classList.add('selected-palette');
   }
-  const n = state.selectedFlowers.size;
-  state.conditions.flowerCount = n;
+  state.conditions.flowerCount = state.selectedFlowers.size;
   updateFlowerBadge();
-  document.getElementById('flower-special-row').style.display = n >= 6 ? '' : 'none';
+  syncFlowerSpecialRow();
   updateLiveScore();
+}
+
+// The flower specials need 6 or more flowers. Below that the row hides, and
+// its choice goes back to None so a hidden control never scores.
+function syncFlowerSpecialRow() {
+  const show = state.selectedFlowers.size >= 6;
+  if (!show) state.conditions.flowerSpecial = 'none';
+  document.getElementById('cond-flower-special').value = state.conditions.flowerSpecial;
+  document.getElementById('flower-special-row').style.display = show ? '' : 'none';
 }
 
 function updateFlowerBadge() {
@@ -561,11 +693,19 @@ function updateFlowerBadge() {
 
 function onPaletteTileClick(tile) {
   if (state.activeMeldIndex === null) return;
-  const mi = state.activeMeldIndex;
+  let mi = state.activeMeldIndex;
   if (isSlotFull(mi)) return;
 
   const used = getUsedCounts();
   if ((used[tile.id] || 0) >= 4) return;
+
+  // A different tile after a finished pung starts the next meld
+  if (!slotTakesTile(mi, tile.id)) {
+    const next = state.melds.findIndex(m => m.tiles.length === 0);
+    if (next === -1) return;
+    mi = next;
+    state.activeMeldIndex = next;
+  }
 
   state.melds[mi].tiles.push(tile.id);
 
@@ -643,7 +783,7 @@ function buildMeldSlots() {
         <span class="meld-title">${isPair ? 'Pair 對' : `Meld ${i + 1}`}</span>
         <div class="meld-controls">
           ${isPair ? '' : `<span class="meld-type-badge" data-meld="${i}"></span>`}
-          <button class="concealed-toggle is-concealed" data-meld="${i}">🙈</button>
+          ${isPair ? '' : `<button class="concealed-toggle is-concealed" data-meld="${i}">🙈</button>`}
         </div>
       </div>
       <div class="meld-tiles" data-meld="${i}">
@@ -658,7 +798,8 @@ function buildMeldSlots() {
       onMeldSlotClick(i);
     });
 
-    slot.querySelector('.concealed-toggle').addEventListener('click', (e) => {
+    // The pair has no toggle: 門清 and the 暗刻 rules read only melds 1 to 5
+    slot.querySelector('.concealed-toggle')?.addEventListener('click', (e) => {
       e.stopPropagation();
       state.melds[i].concealed = !state.melds[i].concealed;
       e.target.textContent = state.melds[i].concealed ? '🙈' : '👁';
@@ -739,9 +880,7 @@ function renderMeldSlot(meldIndex) {
     rm.textContent = '×';
     rm.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (state.winningTile === key) state.winningTile = null;
-      clearMeldWildSubs(meldIndex);
-      meld.tiles.splice(i, 1);
+      removeTileAt(meldIndex, i);
       updateMeldType(meldIndex);
       renderMeldSlot(meldIndex);
       updatePaletteUI();
@@ -766,7 +905,7 @@ function renderMeldSlot(meldIndex) {
       const subTile = sub ? TILE_BY_ID[sub] : null;
       const btn = document.createElement('button');
       btn.className = `wild-sub-btn${sub ? ' has-sub' : ''}`;
-      btn.textContent = subTile ? `寶→${subTile.label}` : '寶?';
+      btn.textContent = !subTile ? '寶?' : sub === state.wildTileId ? '寶歸位' : `寶→${subTile.label}`;
       btn.addEventListener('click', (e) => { e.stopPropagation(); openWildPicker(key); });
       wildRow.appendChild(btn);
     }
@@ -786,31 +925,14 @@ function dealerExtraText(rows, withIds = false) {
 
 function calculateAndShow() {
   // Require winning tile
-  if (!state.winningTile) {
+  if (!winningTileExists()) {
     alert('Tap a tile in your hand to mark the winning tile (★).');
     return;
   }
-  // Validate pair slot has 2 tiles
-  if (state.melds[5].tiles.length !== 2) {
-    alert('The pair slot needs exactly 2 tiles.');
+  const { errors } = checkHand();
+  if (errors.length) {
+    alert(errors.join('\n'));
     return;
-  }
-  // 十三幺 hands don't follow normal meld structure — skip meld validation if detected
-  const isShiSanYao = (() => {
-    const orphans = ['b1','b9','m1','m9','p1','p9','z1','z2','z3','z4','z5','z6','z7'];
-    const allIds = state.melds.flatMap(m => m.tiles);
-    return new Set(allIds.filter(id => orphans.includes(id))).size === 13;
-  })();
-
-  if (!isShiSanYao) {
-    for (let i = 0; i < 5; i++) {
-      const m = state.melds[i];
-      if (m.tiles.length === 0) continue;
-      if (detectMeldType(resolveWilds(m.tiles, i)) === null) {
-        alert(`Meld ${i + 1} is incomplete or invalid (${m.tiles.length} tile${m.tiles.length !== 1 ? 's' : ''}).`);
-        return;
-      }
-    }
   }
 
   const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
@@ -831,10 +953,11 @@ function calculateAndShow() {
   // Breakdown table
   const tbody = document.getElementById('results-tbody');
   tbody.innerHTML = '';
+  const showZero = document.getElementById('show-zero-rules').checked;
   for (const row of rows) {
     if (row.dealerOnly) continue;  // shown in the header as the dealer's extra
     const tr = document.createElement('tr');
-    if (row.fanEarned === 0) tr.classList.add('zero-row');
+    if (row.fanEarned === 0) tr.classList.add('zero-row', ...(showZero ? ['show'] : []));
     tr.innerHTML = `
       <td class="category-cell">${row.category}</td>
       <td>
@@ -938,10 +1061,18 @@ function loadPreset() {
   });
 }
 
-// Replace the whole hand: used by 🎲 Sample and 📋 Paste.
+// A new hand starts from these. Base points 底 are left alone: they are the
+// device's setting, kept across hands.
+const HAND_CONDITION_DEFAULTS = {
+  wonFrom: 'other', dealerRole: 'other', dealerStreak: 0,
+  winType: 'normal', instantWin: 'none', flowerSpecial: 'none', niGu: false,
+};
+
+// Replace the whole hand: used by Clear, 🎲 Sample, 📋 Paste and the saved draft.
 // hand: { wildTileId, melds: [{ tiles, concealed, subs }] (up to 5), pair,
 //         winningTile ('meld-tile'), flowers, conditions (only the keys to set) }
-// subs maps a tile's position in its meld to what that wild plays as.
+// subs maps a tile's position in its meld to what that wild plays as. Anything
+// the hand leaves out goes back to its default, never to what the last hand had.
 function loadHand(hand) {
   state.activeMeldIndex = null;
   state.wildTileId = hand.wildTileId || null;
@@ -949,7 +1080,7 @@ function loadHand(hand) {
   state.winningTile = hand.winningTile || null;
   state.selectedFlowers = new Set(hand.flowers || []);
   state.conditions.flowerCount = state.selectedFlowers.size;
-  Object.assign(state.conditions, hand.conditions || {});
+  Object.assign(state.conditions, HAND_CONDITION_DEFAULTS, hand.conditions || {});
 
   state.melds = [0, 1, 2, 3, 4, 5].map(i => {
     const src = i < 5 ? hand.melds?.[i] : hand.pair;
@@ -989,7 +1120,7 @@ function loadHand(hand) {
     if (btn) btn.classList.add('selected-palette');
   });
   updateFlowerBadge();
-  document.getElementById('flower-special-row').style.display = state.selectedFlowers.size >= 6 ? '' : 'none';
+  syncFlowerSpecialRow();
 
   updatePaletteUI();
   updateSelectionHint();
@@ -999,14 +1130,8 @@ function loadHand(hand) {
 
 // ── Paste a Hand ──────────────────────────────────────────────────────────────
 // The reverse of ⧉ Copy text: paste a hand written as text and load it.
-// The text format is described at the top of js/hand-text.js.
-
-// A pasted hand replaces the whole hand, so anything it leaves out goes back
-// to the default rather than keeping what the last hand had.
-const PASTE_CONDITION_DEFAULTS = {
-  wonFrom: 'other', dealerRole: 'other', dealerStreak: 0,
-  winType: 'normal', instantWin: 'none', flowerSpecial: 'none', niGu: false,
-};
+// The text format is described at the top of js/hand-text.js. A pasted hand
+// replaces the whole hand; loadHand resets whatever the text leaves out.
 
 function selectValues(id) {
   return [...document.getElementById(id).options].map(o => o.value);
@@ -1045,7 +1170,6 @@ function loadPastedHand() {
     return;
   }
 
-  hand.conditions = { ...PASTE_CONDITION_DEFAULTS, ...hand.conditions };
   loadHand(hand);
   document.getElementById('paste-text').value = '';
   closePasteSheet();
@@ -1147,38 +1271,10 @@ function renderResultsPreview() {
   }
 }
 
+// Clear and Start Over: an empty hand, every condition back to its default
+// (Special Wins included), and only the device's base points 底 kept.
 function clearAll() {
-  state.melds = [
-    { tiles: [], type: 'sequence', concealed: true },
-    { tiles: [], type: 'sequence', concealed: true },
-    { tiles: [], type: 'sequence', concealed: true },
-    { tiles: [], type: 'sequence', concealed: true },
-    { tiles: [], type: 'sequence', concealed: true },
-    { tiles: [], type: 'pair',     concealed: true }
-  ];
-  state.activeMeldIndex = null;
-  state.winningTile = null;
-  state.selectedFlowers = new Set();
-  state.wildTileId = null;
-  state.wildcardSubs = {};
-  state.conditions.wonFrom = 'other';
-  document.getElementById('self-draw-btn').classList.remove('active');
-  state.conditions.dealerRole = 'other';
-  state.conditions.dealerStreak = 0;
-  document.getElementById('cond-dealer-streak').value = 0;
-  renderDealerUI();
-  state.conditions.flowerCount = 0;
-  renderFlowerPalette();
-  updateFlowerBadge();
-  document.getElementById('flower-special-row').style.display = 'none';
-  renderWildTileBtn();
-  updateWildcardCount();
-
-  buildMeldSlots();
-  updatePaletteUI();
-  updateSelectionHint();
-  updateMeldDropTargets();
-  updateLiveScore();
+  loadHand({});
 }
 
 // ── Copy as Text ──────────────────────────────────────────────────────────────
@@ -1221,6 +1317,7 @@ function handToText() {
   if (c.instantWin !== 'none') extras.push(`instant: ${c.instantWin}`);
   if (c.flowerSpecial !== 'none') extras.push(`flowerSpecial: ${c.flowerSpecial}`);
   if (c.niGu) extras.push('niGu');
+  extras.push(`base: ${c.basePoints}`);  // for the record; Paste keeps the device's own 底
   lines.push(extras.join(' · '));
 
   const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
@@ -1302,9 +1399,14 @@ function buildLiveHand() {
   };
 }
 
+// Every change to the hand ends with this call, so it also saves the draft.
 function updateLiveScore() {
+  saveDraft();
   const bar = document.getElementById('live-score-bar');
   if (!bar) return;
+  // Only a complete, legal hand gets a score. A half-entered one would show
+  // rules such as 清一色 that the finished hand may not have.
+  if (checkHand().errors.length) { bar.style.display = 'none'; return; }
   try {
     const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
     const active = rows.filter(r => r.fanEarned > 0);

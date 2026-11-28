@@ -16,11 +16,40 @@
 // again from the tiles. Everything from a "total:" line on is ignored, so a full
 // Copy text pastes as is. Lines with no tile ids in them (a title, a remark)
 // are skipped.
+//
+// Tiles can also be written the way the app labels them (B4, M4, C4 for
+// circles, any case), or in Chinese (4餅, 4筒, 四萬, 7條, 7索, 東, 白). Tiles may
+// be separated by spaces or commas.
 
 const HAND_TEXT_MELD_LABELS = new Set(['暗', '明', '順', '刻', '槓', '?', '？']);
-const HAND_TEXT_TILE_SHAPE  = /^\*?[bmpzf]\d+(>\S*)?$/i;  // looks like a tile, valid or not
-const HAND_TEXT_TILE        = /^(\*)?([bmpz][1-9])(?:>([bmpz][1-9]))?$/;
+const HAND_TEXT_TILE_SHAPE  = /^\*?[bmpczf]\d+(>\S*)?$/i;  // looks like a tile, valid or not
 const HAND_TEXT_COND_KEYS   = /^(won|dealer|wintype|instant|flowerspecial|nigu)\b/i;
+const HAND_TEXT_SUITS       = { b: 'b', m: 'm', p: 'p', c: 'p', z: 'z' };
+const HAND_TEXT_CN_SUITS    = { '萬': 'm', '万': 'm', '筒': 'p', '餅': 'p', '饼': 'p', '條': 'b', '条': 'b', '索': 'b' };
+const HAND_TEXT_CN_NUMBERS  = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '伍': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+const HAND_TEXT_CN_HONORS   = { '東': 'z1', '东': 'z1', '南': 'z2', '西': 'z3', '北': 'z4', '中': 'z5', '發': 'z6', '发': 'z6', '白': 'z7' };
+
+// One tile written any of the accepted ways, as its id (m4), or null
+function tileIdFromText(s) {
+  let m = /^([bmpcz])([1-9])$/i.exec(s);
+  if (m) {
+    const id = HAND_TEXT_SUITS[m[1].toLowerCase()] + m[2];
+    return id[0] === 'z' && Number(m[2]) > 7 ? null : id;
+  }
+  m = /^([1-9一二三四五伍六七八九])([萬万筒餅饼條条索])$/.exec(s);
+  if (m) return HAND_TEXT_CN_SUITS[m[2]] + (HAND_TEXT_CN_NUMBERS[m[1]] || m[1]);
+  return HAND_TEXT_CN_HONORS[s] || null;
+}
+
+// A tile token: optional * (winning tile), the tile, optional >tile (what a wild plays as)
+function parseTileToken(tok) {
+  const m = /^(\*)?([^*>]+)(?:>(.+))?$/.exec(tok);
+  if (!m) return null;
+  const id = tileIdFromText(m[2]);
+  const sub = m[3] === undefined ? null : tileIdFromText(m[3]);
+  if (!id || (m[3] !== undefined && !sub)) return null;
+  return { star: !!m[1], id, sub };
+}
 
 // Some copy paths (a share sheet, a link, a phone's clipboard sync) hand the
 // text over URL-encoded, so a paste arrives as "wild:%20p7%0A1%20%E6%9A%97...".
@@ -68,8 +97,8 @@ function parseHandText(text, options = {}) {
       continue;
     }
 
-    const tokens = line.split(/\s+/);
-    if (!tokens.some(t => HAND_TEXT_TILE_SHAPE.test(t))) continue;  // not a hand line
+    const tokens = line.split(/[\s,，、]+/).filter(Boolean);
+    if (!tokens.some(t => parseTileToken(t) || HAND_TEXT_TILE_SHAPE.test(t))) continue;  // not a hand line
 
     const meld = { tiles: [], concealed: true, subs: {}, win: null, line: n + 1 };
     let isPair = false;
@@ -79,14 +108,14 @@ function parseHandText(text, options = {}) {
       if (tok === '明') { meld.concealed = false; continue; }
       if (HAND_TEXT_MELD_LABELS.has(tok)) continue;
 
-      const m = HAND_TEXT_TILE.exec(tok);
-      if (!m) {
+      const parsed = parseTileToken(tok);
+      if (!parsed) {
         errors.push(/^\*?f\d/i.test(tok)
           ? `${where}: flowers go on the "flowers:" line, not in a meld (${tok})`
-          : `${where}: "${tok}" is not a tile id (b1 to b9, m1 to m9, p1 to p9, z1 to z7)`);
+          : `${where}: "${tok}" is not a tile id (b1 to b9, m1 to m9, p1 to p9 or C1 to C9, z1 to z7)`);
         continue;
       }
-      const [, star, id, sub] = m;
+      const { star, id, sub } = parsed;
       const ti = meld.tiles.length;
       meld.tiles.push(id);
       if (star) {
@@ -103,8 +132,17 @@ function parseHandText(text, options = {}) {
       meld.implicitPair = true;
     }
     if (isPair) {
-      if (pair) errors.push(`${where}: a second pair (a hand has one pair)`);
-      else pair = meld;
+      if (pair && pair.implicitPair && !meld.implicitPair) {
+        // A line labelled pair wins over an unlabelled 2-tile line read as the
+        // pair earlier: that one goes back in as a meld, in its own place
+        melds.push(pair);
+        melds.sort((a, b) => a.line - b.line);
+        pair = meld;
+      } else if (pair) {
+        errors.push(`${where}: a second pair (a hand has one pair)`);
+      } else {
+        pair = meld;
+      }
     } else {
       melds.push(meld);
     }
@@ -181,9 +219,10 @@ function parseHandText(text, options = {}) {
 
 function parseWildValue(rest, where, errors) {
   if (!rest || /^(?:none\b|no\b|-+$)/i.test(rest)) return null;
-  const id = rest.split(/\s+/)[0];
-  if (/^[bmpz][1-9]$/.test(id)) return id;
-  errors.push(`${where}: wild "${id}" is not a tile id (b1 to b9, m1 to m9, p1 to p9, z1 to z7)`);
+  const word = rest.split(/\s+/)[0];
+  const id = tileIdFromText(word);
+  if (id) return id;
+  errors.push(`${where}: wild "${word}" is not a tile id (b1 to b9, m1 to m9, p1 to p9 or C1 to C9, z1 to z7)`);
   return null;
 }
 
