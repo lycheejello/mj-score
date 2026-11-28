@@ -751,9 +751,12 @@ header h1 {
   font-weight: 600;
   color: rgba(255,255,255,0.85);
 }
-.dealer-only-note {
-  color: var(--tile-shadow);
-  font-weight: 600;
+.dealer-pays-why {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: rgba(255,255,255,0.65);
 }
 
 .results-hand-preview {

@@ -22,7 +22,7 @@ Install as a PWA from Chrome/Safari for offline use and a home-screen icon.
 
 3. **Mark the winning tile** — tap any placed tile to star it (★). This is required before calculating.
 
-4. **Self-draw and dealer**: tap 自摸 for a self-draw. Under **Dealer 庄家**, pick whether the dealer is the winner, the discarder, or someone else. Following the Taiwanese rule, the dealer's fan (庄家 plus 連莊) goes on every payment the dealer is part of. On a non-dealer self-draw the results show two amounts: what each non-dealer pays, and the dealer's larger share.
+4. **Self-draw and dealer**: tap 自摸 for a self-draw. Under **Dealer 庄家**, pick whether the dealer is the winner, the discarder, or someone else. Following the Taiwanese rule, the dealer's fan (庄家 plus 連莊) goes on every payment the dealer is part of. On a non-dealer self-draw the top of the results shows two amounts: what each non-dealer pays, and what the dealer pays, with the dealer fan that makes the difference. The breakdown lists only what everyone pays.
 
 5. **Base points 底**: added to every hand, 5 unless you change it with the stepper. A changed value is remembered on the device and survives Clear and Start Over. The default is the `fan` value of the `base` row in the CSV.
 
