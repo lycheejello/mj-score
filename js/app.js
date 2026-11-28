@@ -769,6 +769,14 @@ function renderMeldSlot(meldIndex) {
 
 // ── Calculate & Results ───────────────────────────────────────────────────────
 
+// The dealer fan that only the dealer pays on a non-dealer self-draw, e.g. "庄家 +1, 連一拉一 +2"
+function dealerExtraText(rows, withIds = false) {
+  return rows
+    .filter(r => r.dealerOnly && r.fanEarned > 0)
+    .map(r => `${r.chinese}${withIds ? ' ' + r.id : ''} +${r.fanEarned}`)
+    .join(', ');
+}
+
 function calculateAndShow() {
   // Require winning tile
   if (!state.winningTile) {
@@ -800,13 +808,14 @@ function calculateAndShow() {
 
   const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
 
-  // Total. A non-dealer self-draw splits it: the dealer's share carries the
-  // dealer fan, the other two pay the plain total.
+  // Total. A non-dealer self-draw splits it: the other two pay the plain total, and
+  // the dealer pays it plus the dealer fan. That extra lives up here, not in the breakdown.
   document.getElementById('total-fan').textContent = total;
   document.getElementById('total-fan-label').textContent =
     dealerPays === null ? 'Total Fan 番' : 'Each non-dealer pays 番';
   const dealerPaysEl = document.getElementById('dealer-pays');
-  dealerPaysEl.textContent = dealerPays === null ? '' : `Dealer 庄家 pays ${dealerPays}`;
+  dealerPaysEl.innerHTML = dealerPays === null ? '' :
+    `Dealer 庄家 pays ${dealerPays}<span class="dealer-pays-why">${dealerExtraText(rows)}</span>`;
   dealerPaysEl.style.display = dealerPays === null ? 'none' : '';
 
   // Hand preview
@@ -816,13 +825,14 @@ function calculateAndShow() {
   const tbody = document.getElementById('results-tbody');
   tbody.innerHTML = '';
   for (const row of rows) {
+    if (row.dealerOnly) continue;  // shown in the header as the dealer's extra
     const tr = document.createElement('tr');
     if (row.fanEarned === 0) tr.classList.add('zero-row');
     tr.innerHTML = `
       <td class="category-cell">${row.category}</td>
       <td>
         <div class="rule-name-zh">${row.chinese}</div>
-        <div class="rule-name-en">${row.description_en}${row.dealerOnly && row.fanEarned ? ' <span class="dealer-only-note">(dealer pays only)</span>' : ''}</div>
+        <div class="rule-name-en">${row.description_en}</div>
       </td>
       <td class="fan-value${row.fanEarned === 0 ? ' zero' : ''}">${row.fanEarned}</td>
     `;
@@ -1130,9 +1140,10 @@ function handToText() {
   lines.push(extras.join(' · '));
 
   const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
-  lines.push(`total: ${total} fan` + (dealerPays === null ? '' : `, dealer pays ${dealerPays}`));
+  lines.push(`total: ${total} fan` +
+    (dealerPays === null ? '' : ` each, dealer pays ${dealerPays} (${dealerExtraText(rows, true)})`));
   for (const r of rows) {
-    if (r.fanEarned > 0) lines.push(`  ${r.chinese} ${r.id} ${r.fanEarned}${r.dealerOnly ? ' (dealer only)' : ''}`);
+    if (r.fanEarned > 0 && !r.dealerOnly) lines.push(`  ${r.chinese} ${r.id} ${r.fanEarned}`);
   }
   lines.push('key: *winning tile, a>b a played as b (a wild, or 白 in the wild\'s place), 暗 concealed, 明 exposed');
   return lines.join('\n');
@@ -1212,11 +1223,13 @@ function updateLiveScore() {
     const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
     const active = rows.filter(r => r.fanEarned > 0);
     if (active.length === 0) { bar.style.display = 'none'; return; }
-    document.getElementById('live-fan-count').textContent =
-      dealerPays === null ? total : `${total} (庄 ${dealerPays})`;
+    document.getElementById('live-fan-count').textContent = total;
+    document.getElementById('live-dealer-pays').textContent =
+      dealerPays === null ? '' : ` · dealer pays ${dealerPays}`;
     const chips = document.getElementById('live-score-chips');
     chips.innerHTML = '';
     for (const r of active) {
+      if (r.dealerOnly) continue;  // already in the dealer amount
       const chip = document.createElement('span');
       chip.className = 'live-chip';
       chip.textContent = `${r.chinese} · ${r.pinyin} ${r.fanEarned}`;
