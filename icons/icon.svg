@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!--
+    Source for the PNG icons in this folder: a 自摸 tile on the app's green.
+    The PNGs were rendered with headless Chrome using the WenQuanYi Zen Hei
+    font, so another CJK font changes how the characters look.
+
+    apple-touch-icon.png and icon-maskable-512.png are this artwork as is
+    (full bleed: iOS rounds the corners itself, Android crops to its own
+    shape). icon-192.png and icon-512.png clip it to a rounded square with
+    <clipPath><rect width="512" height="512" rx="112"/></clipPath>.
+    The tile stays inside the maskable safe zone, a circle of radius 205.
+  -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#2d8a52"/>
+      <stop offset="1" stop-color="#0f4f2b"/>
+    </radialGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbef"/>
+      <stop offset="1" stop-color="#f3e7c6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect x="142" y="124" width="240" height="306" rx="30" fill="#0b3d21" opacity="0.45"/>
+  <rect x="136" y="110" width="240" height="306" rx="30" fill="#d4a833"/>
+  <rect x="136" y="96" width="240" height="306" rx="30" fill="url(#face)" stroke="#c8a96e" stroke-width="4"/>
+  <g font-family="WenQuanYi Zen Hei" font-size="124" text-anchor="middle" stroke-width="7" stroke-linejoin="round">
+    <text x="256" y="238" fill="#c0262d" stroke="#c0262d">自</text>
+    <text x="256" y="370" fill="#1a6b3c" stroke="#1a6b3c">摸</text>
+  </g>
+</svg>

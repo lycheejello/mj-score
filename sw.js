@@ -11,6 +11,9 @@ const ASSETS = [
   './js/hand-text.js',
   './js/scoring.js',
   './js/app.js',
+  './js/install.js',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
   './data/scoring.csv',
   './data/scoring-en.csv'
 ];

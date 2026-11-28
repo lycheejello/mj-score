@@ -1,4 +1,4 @@
-# Mahjong Scorer
+# Zi Muo 自摸
 
 A mobile-first PWA for scoring 17-tile Taiwanese mahjong hands. Runs entirely in the browser with no build step or server required.
 
@@ -12,7 +12,7 @@ npx serve .
 python -m http.server
 ```
 
-Install as a PWA from Chrome/Safari for offline use and a home-screen icon.
+**📲 Add to Home Screen** (in the header) installs it as an app with its own icon, full screen and usable offline. In Chrome, Edge and Samsung Internet it opens the browser's install dialog. On iPhone and iPad, and in Firefox, it shows the steps instead (Share, then Add to Home Screen), since those browsers let only the user add a page. The button hides once the app runs from the home screen, and on a desktop browser that has not offered an install.
 
 ## How to score a hand
 
@@ -78,8 +78,10 @@ To adjust or add rules, edit `data/scoring.csv`. Auto-detected rules also need a
 
 ```
 index.html          app shell and all screens
-manifest.json       PWA manifest
+manifest.json       PWA manifest (name, icons)
 sw.js               service worker (network first, cache as the offline fallback)
+icons/
+  icon.svg          source artwork for the PNG app icons
 css/
   styles.css        mobile-first styles
 js/
@@ -89,6 +91,7 @@ js/
   hand-text.js      reads the Copy text format back in (📋 Paste hand)
   scoring.js        scoring engine and rule detectors
   app.js            UI, state, and event handling
+  install.js        📲 Add to Home Screen button and its steps sheet
 data/
   scoring.csv       configurable scoring table (61 rules)
 ```
