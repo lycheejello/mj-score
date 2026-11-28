@@ -14,8 +14,7 @@ const ASSETS = [
   './js/install.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
-  './data/scoring.csv',
-  './data/scoring-en.csv'
+  './data/scoring.csv'
 ];
 
 self.addEventListener('install', e => {
@@ -42,25 +41,53 @@ self.addEventListener('activate', e => {
 // releases and iOS kept serving a months-old build. Going to the network first
 // means a release reaches every phone on its next load, whether or not the
 // worker updates.
+//
+// One page load must not mix two versions: a new index.html with an old app.js,
+// or the reverse, can break every button. So only the page itself races the
+// timeout. When the page comes from the cache, the rest of that load comes from
+// the cache too. Otherwise the rest waits for the network, and falls back to
+// the cache only when the network fails.
 const NETWORK_TIMEOUT_MS = 3000;
+const cachedLoads = new Set();  // ids of pages that were served from the cache
 
-self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-
-  const network = fetch(req, { cache: 'no-cache' }).then(res => {
-    if (res.ok) {
+function fromNetwork(req, keep = () => true) {
+  return fetch(req, { cache: 'no-cache' }).then(res => {
+    if (res.ok && keep()) {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(req, copy));
     }
     return res;
   });
-  const timeout = new Promise((_, reject) => setTimeout(reject, NETWORK_TIMEOUT_MS));
+}
 
-  // Slow or offline: use the cached copy if there is one, else keep waiting
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+
+  if (req.mode === 'navigate') {
+    // A page that arrives after the cached copy was served is not stored:
+    // it would sit in the cache beside the older files that load used
+    let servedCache = false;
+    const network = fromNetwork(req, () => !servedCache);
+    const timeout = new Promise((_, reject) => setTimeout(reject, NETWORK_TIMEOUT_MS));
+    e.respondWith(
+      Promise.race([network, timeout]).catch(() =>
+        caches.match(req).then(cached => {
+          if (!cached) return network;
+          servedCache = true;
+          if (e.resultingClientId) cachedLoads.add(e.resultingClientId);
+          return cached;
+        })
+      )
+    );
+    return;
+  }
+
+  if (cachedLoads.has(e.clientId)) {
+    e.respondWith(caches.match(req).then(cached => cached || fromNetwork(req)));
+    return;
+  }
   e.respondWith(
-    Promise.race([network, timeout]).catch(() =>
-      caches.match(req).then(cached => cached || network)
-    )
+    fromNetwork(req).catch(() => caches.match(req).then(cached => cached || Response.error()))
   );
 });

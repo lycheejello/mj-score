@@ -11,7 +11,7 @@
 //   flowers: [id, ...],
 //   conditions: { dealerBonus, dealerStreak, ziMo, menQing, allFrontType,
 //                 winType, instantWin, wildcards, moBao, baoGuiWei,
-//                 flowerCount, flowerSpecial, niGu, shiSanYao, basePoints }
+//                 flowerCount, flowerSpecial, niGu, basePoints }
 // }
 //
 // dealerBonus follows the Taiwanese rule: the dealer's fan (庄家 + 連莊) is
@@ -393,6 +393,16 @@ const detectors = {
   }
 };
 
+// Rules that read the meld structure, the pair or the wait
+const MELD_SHAPE_RULES = [
+  'pair_258', 'lao_shao', 'yi_tiao_long', 'hun_yao', 'quan_dai_yao', 'quan_yao',
+  'zi_pung', 'xiao_san_yuan', 'da_san_yuan', 'xiao_san_feng', 'da_san_feng',
+  'xiao_si_xi', 'da_si_xi', 'yi_du', 'dui_peng', 'du_du', 'xiao_ping', 'da_ping',
+  'er_an_ke', 'san_an_ke', 'si_an_ke', 'wu_an_ke', 'peng_peng_hu', 'ming_gang',
+  'an_gang', 'si_gui_yi', 'si_gui_er', 'si_gui_san', 'yi_ban_gao', 'wei_ba',
+  'san_xiang_feng', 'shuang_long_bao', 'ban_qiu', 'quan_qiu',
+];
+
 // ── Main Score Calculator ─────────────────────────────────────────────────────
 
 let _rules = null;
@@ -438,7 +448,6 @@ function calculateScore(hand, rules) {
       const manualMap = {
         flower_7steal:   c.flowerSpecial === 'flower_7steal',
         flower_8win:     c.flowerSpecial === 'flower_8win',
-        shi_san_yao:     c.shiSanYao,
         dealer:          dealerIn,
         zi_mo:           c.wonFrom === 'self' && !c.menQing,
         men_qing_zi_mo:  c.wonFrom === 'self' && c.menQing,
@@ -526,6 +535,13 @@ function calculateScore(hand, rules) {
 
   // zi_pung (字) is per-pung via auto detector returning count — fanEarned already reflects that
   // No suppression needed there.
+
+  // 十三幺 and 尼故尼故 are not built from melds, so the rules that read the
+  // melds, the pair or the wait do not apply to them. 十三幺 also drops 五門齊,
+  // since every 十三幺 has all five. Rules about the tiles as a whole (清一色,
+  // 斷幺, 無字, ...) and about the win (自摸, flowers, dealer, wilds) still count.
+  if (fired.has('shi_san_yao') || fired.has('ni_gu_ni_gu')) MELD_SHAPE_RULES.forEach(suppress);
+  if (fired.has('shi_san_yao')) suppress('wu_men_qi');
 
   const sum = (rs) => rs.reduce((n, r) => n + r.fanEarned, 0);
   const total = sum(rows.filter(r => !r.dealerOnly));

@@ -1,0 +1,7 @@
+# Cloudflare Pages response headers. Every file is checked with the server on
+# each load (a 304 when unchanged), the same as the page itself. Without this,
+# Pages lets browsers keep JS and CSS for 4 hours, so the reload after an update
+# could pair a new index.html with an old app.js from the browser's memory cache,
+# which never reaches the service worker.
+/*
+  Cache-Control: public, max-age=0, must-revalidate
