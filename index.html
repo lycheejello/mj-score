@@ -76,9 +76,11 @@
     </div>
   </div>
   <div class="won-from-bar dealer-bar">
-    <span class="won-from-label">Dealer 庄家?</span>
-    <div class="won-from-btns">
-      <button class="won-from-btn" id="dealer-btn">庄家</button>
+    <span class="won-from-label">Dealer 庄家</span>
+    <div class="won-from-btns" id="dealer-role-btns">
+      <button class="won-from-btn" data-role="winner">Winner</button>
+      <button class="won-from-btn" data-role="discarder">Discarder</button>
+      <button class="won-from-btn active" data-role="other">Other</button>
     </div>
   </div>
   <div class="dealer-substream" id="streak-row" style="display:none">
@@ -87,6 +89,14 @@
       <button type="button" class="streak-btn" id="streak-dec" aria-label="decrease">−</button>
       <input type="number" id="cond-dealer-streak" class="streak-value" min="0" max="20" value="0">
       <button type="button" class="streak-btn" id="streak-inc" aria-label="increase">+</button>
+    </div>
+  </div>
+  <div class="won-from-bar">
+    <span class="won-from-label">Base points 底</span>
+    <div class="streak-stepper">
+      <button type="button" class="streak-btn" id="base-dec" aria-label="decrease base points">−</button>
+      <input type="number" id="base-points" class="streak-value" min="0" max="99" value="5" inputmode="numeric">
+      <button type="button" class="streak-btn" id="base-inc" aria-label="increase base points">+</button>
     </div>
   </div>
 
@@ -150,8 +160,9 @@
   </header>
 
   <div class="results-hero">
-    <div class="total-fan-label">Total Fan 番</div>
+    <div id="total-fan-label" class="total-fan-label">Total Fan 番</div>
     <div id="total-fan" class="total-fan-value">0</div>
+    <div id="dealer-pays" class="dealer-pays" style="display:none"></div>
   </div>
 
   <div class="results-hand-preview">
@@ -178,6 +189,7 @@
   </div>
 
   <div class="step-footer">
+    <button id="copy-text-btn" class="btn-ghost-footer">⧉ Copy text</button>
     <button id="restart-btn" class="btn-primary">↺ Start Over</button>
   </div>
 </div>

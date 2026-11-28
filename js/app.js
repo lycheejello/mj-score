@@ -18,7 +18,7 @@ const state = {
   wildcardSubs: {},           // 'meldIndex-tileIndex' → substitute tile id
 
   conditions: {
-    dealer: false,
+    dealerRole: 'other',  // who the dealer is: 'winner' | 'discarder' | 'other'
     dealerStreak: 0,
     wonFrom: 'other', // 'self' | 'other' — self-draw vs won from opponent's discard
     winType: 'normal',
@@ -28,7 +28,8 @@ const state = {
     baoGuiWei: false,
     flowerCount: 0,
     flowerSpecial: 'none',
-    niGu: false
+    niGu: false,
+    basePoints: 0               // 底, set in init()
   },
 
   rules: [],
@@ -56,12 +57,20 @@ function getTotalTilesPlaced() {
   }, 0);
 }
 
+// 白 takes the place of the wild's natural face when the wild is a number tile
+// (the four real copies of that face are the wilds). When the flipped tile is
+// a wind or dragon the wild is an honor too, and 白 stays an ordinary 白; if the
+// wild is 白 itself, the 白s are the wilds.
+function baiStandsIn() {
+  return !!state.wildTileId && TILE_BY_ID[state.wildTileId].suit !== 'z';
+}
+
 // Resolve wildcard tiles to their substitutes before validation:
-//   z7 (白) always → wild tile
-//   wild tile     → sub if set, otherwise itself (stands for itself)
+//   z7 (白)   → wild tile, when baiStandsIn()
+//   wild tile → sub if set, otherwise itself (stands for itself)
 function resolveWilds(tiles, meldIndex) {
   return tiles.map((id, ti) => {
-    if (id === 'z7' && state.wildTileId) return state.wildTileId;
+    if (id === 'z7' && baiStandsIn()) return state.wildTileId;
     if (state.wildTileId && id === state.wildTileId) {
       return state.wildcardSubs[`${meldIndex}-${ti}`] || id;
     }
@@ -77,22 +86,22 @@ function clearMeldWildSubs(meldIndex) {
   }
 }
 
-// Detect 摸寶 — the winning tile itself is a wild (z7 or the chosen wild tile).
+// Detect 摸寶 — the winning tile itself is a wild (a stand-in 白 or the wild tile).
 function detectMoBao() {
   if (!state.wildTileId || !state.winningTile) return false;
   const [mi, ti] = state.winningTile.split('-').map(Number);
   const id = state.melds[mi]?.tiles[ti];
-  return id === 'z7' || id === state.wildTileId;
+  return (id === 'z7' && baiStandsIn()) || id === state.wildTileId;
 }
 
 // Detect 寶歸位 — wild tile placed and used as its own identity (no substitute set).
-// z7 always resolves to the wild tile, so any z7 counts too.
+// A stand-in 白 always resolves to the wild tile, so it counts too.
 function detectBaoGuiWei() {
   if (!state.wildTileId) return false;
   for (let mi = 0; mi < state.melds.length; mi++) {
     const tiles = state.melds[mi].tiles;
     for (let ti = 0; ti < tiles.length; ti++) {
-      if (tiles[ti] === 'z7') return true;
+      if (tiles[ti] === 'z7' && baiStandsIn()) return true;
       if (tiles[ti] === state.wildTileId && !state.wildcardSubs[`${mi}-${ti}`]) return true;
     }
   }
@@ -122,7 +131,7 @@ let _wildPickerKey = null;
 function openWildTilePicker() {
   _wildPickerKey = null;
   const grid = document.getElementById('wild-picker-grid');
-  document.getElementById('wild-picker-title').textContent = 'Which tile is wild this game?';
+  document.getElementById('wild-picker-title').textContent = 'Which tile is wild? (the flipped tile + 1)';
   grid.innerHTML = '';
   for (const tile of ALL_REGULAR_TILES) {
     const btn = document.createElement('button');
@@ -145,7 +154,7 @@ function openWildPicker(key) {
   const grid = document.getElementById('wild-picker-grid');
   grid.innerHTML = '';
   for (const tile of ALL_REGULAR_TILES) {
-    if (tile.id === 'z7') continue;  // z7 always = wild tile, not a valid sub
+    if (tile.id === 'z7' && baiStandsIn()) continue;  // a stand-in 白 is not a valid sub
     const btn = document.createElement('button');
     btn.className = `tile-btn suit-${tile.suit}${current === tile.id ? ' selected-palette' : ''}`;
     btn.innerHTML = `<span class="tile-face">${tile.face}</span>`;
@@ -372,11 +381,31 @@ function renderRulesScreen() {
   }
 }
 
+// ── Base Points 底 ────────────────────────────────────────────────────────────
+// Added to every hand. The default is the fan value of the `base` rule in the
+// CSV; once changed, the player's value is kept on this device and survives
+// Clear and Start Over.
+
+const BASE_POINTS_KEY = 'mj-base-points';
+
+function defaultBasePoints() {
+  const rule = state.rules.find(r => r.id === 'base');
+  return rule ? Number(rule.fan) || 0 : 0;
+}
+
+function setBasePoints(n) {
+  const clamped = Math.max(0, Math.min(99, Math.round(Number(n)) || 0));
+  state.conditions.basePoints = clamped;
+  document.getElementById('base-points').value = clamped;
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
   document.querySelector('.version-label').textContent = APP_VERSION;
   await switchRuleset(localStorage.getItem('mj-ruleset') || 'mj-crew');
+  const savedBase = localStorage.getItem(BASE_POINTS_KEY);
+  setBasePoints(savedBase !== null ? Number(savedBase) : defaultBasePoints());
   buildPalette();
   buildMeldSlots();
   bindEvents();
@@ -604,8 +633,8 @@ function renderMeldSlot(meldIndex) {
     const tileId = meld.tiles[i];
     const key = `${meldIndex}-${i}`;
     const isWinning = state.winningTile === key;
-    // z7 always auto-resolves to wild tile; wild tile can stand for itself or a sub
-    const isZ7     = tileId === 'z7' && !!state.wildTileId;
+    // A stand-in 白 auto-resolves to the wild tile; wild tile can stand for itself or a sub
+    const isZ7     = tileId === 'z7' && baiStandsIn();
     const isWildTile = !!state.wildTileId && tileId === state.wildTileId;
     const isWild   = isZ7 || isWildTile;
 
@@ -708,31 +737,16 @@ function calculateAndShow() {
     }
   }
 
-  const c = state.conditions;
+  const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
 
-  // Auto-detect menQing and allFrontType from meld concealed states
-  const filledMelds = state.melds.slice(0, 5).filter(m => m.tiles.length > 0);
-  const menQing    = filledMelds.length > 0 && filledMelds.every(m => m.concealed);
-  const allExposed = filledMelds.length > 0 && filledMelds.every(m => !m.concealed);
-  const allFrontType = allExposed
-    ? (c.wonFrom === 'self' ? 'ban_qiu' : 'quan_qiu')
-    : 'none';
-
-  const hand = {
-    melds: state.melds.slice(0, 5).map((m, i) => ({
-      tiles: resolveWilds([...m.tiles], i),
-      type: m.type,
-      concealed: m.concealed
-    })),
-    pair: resolveWilds([...state.melds[5].tiles], 5),
-    flowers: [],
-    conditions: { ...c, menQing, allFrontType, hasWildTile: !!state.wildTileId, moBao: detectMoBao(), baoGuiWei: detectBaoGuiWei(), waitType: detectWaitType() }
-  };
-
-  const { total, rows } = calculateScore(hand, state.rules);
-
-  // Total
+  // Total. A non-dealer self-draw splits it: the dealer's share carries the
+  // dealer fan, the other two pay the plain total.
   document.getElementById('total-fan').textContent = total;
+  document.getElementById('total-fan-label').textContent =
+    dealerPays === null ? 'Total Fan 番' : 'Each non-dealer pays 番';
+  const dealerPaysEl = document.getElementById('dealer-pays');
+  dealerPaysEl.textContent = dealerPays === null ? '' : `Dealer 庄家 pays ${dealerPays}`;
+  dealerPaysEl.style.display = dealerPays === null ? 'none' : '';
 
   // Hand preview
   renderResultsPreview();
@@ -747,7 +761,7 @@ function calculateAndShow() {
       <td class="category-cell">${row.category}</td>
       <td>
         <div class="rule-name-zh">${row.chinese}</div>
-        <div class="rule-name-en">${row.description_en}</div>
+        <div class="rule-name-en">${row.description_en}${row.dealerOnly && row.fanEarned ? ' <span class="dealer-only-note">(dealer pays only)</span>' : ''}</div>
       </td>
       <td class="fan-value${row.fanEarned === 0 ? ' zero' : ''}">${row.fanEarned}</td>
     `;
@@ -864,6 +878,7 @@ function loadPreset() {
   }
 
   document.getElementById('self-draw-btn').classList.toggle('active', preset.wonFrom === 'self');
+  renderDealerUI();
   renderWildTileBtn();
   updateWildcardCount();
 
@@ -890,7 +905,7 @@ function renderResultsPreview() {
     : [null, null];
 
   function makeChip(tileId, isWinning = false, key = null) {
-    const isZ7      = tileId === 'z7' && !!state.wildTileId;
+    const isZ7      = tileId === 'z7' && baiStandsIn();
     const isWildTile = !!state.wildTileId && tileId === state.wildTileId;
     const isWild    = isZ7 || isWildTile;
 
@@ -993,11 +1008,10 @@ function clearAll() {
   state.wildcardSubs = {};
   state.conditions.wonFrom = 'other';
   document.getElementById('self-draw-btn').classList.remove('active');
-  state.conditions.dealer = false;
+  state.conditions.dealerRole = 'other';
   state.conditions.dealerStreak = 0;
-  document.getElementById('dealer-btn').classList.remove('active');
   document.getElementById('cond-dealer-streak').value = 0;
-  document.getElementById('streak-row').style.display = 'none';
+  renderDealerUI();
   state.conditions.flowerCount = 0;
   renderFlowerPalette();
   updateFlowerBadge();
@@ -1010,6 +1024,104 @@ function clearAll() {
   updateSelectionHint();
   updateMeldDropTargets();
   updateLiveScore();
+}
+
+// ── Copy as Text ──────────────────────────────────────────────────────────────
+// A plain-text dump of the hand and its score, so a scoring question can be
+// pasted into a chat instead of sent as a screenshot. Uses the tile ids the
+// engine uses (b/m/p/z), so the hand can be replayed exactly.
+
+function handToText() {
+  const c = state.conditions;
+  const [wtMi, wtTi] = state.winningTile ? state.winningTile.split('-').map(Number) : [];
+  const resolvedName = (id) => `${id} ${tileName(id)}`;
+
+  const isWild = (id) => !!state.wildTileId && (id === state.wildTileId || (id === 'z7' && baiStandsIn()));
+
+  const typeLabel = { sequence: '順', pung: '刻', kang: '槓' };
+  const lines = [`MJ Scorer ${APP_VERSION} · ${RULESET_LABELS[state.ruleSet] || state.ruleSet}`];
+  lines.push(`wild: ${state.wildTileId ? resolvedName(state.wildTileId) : 'none'}`);
+
+  for (let i = 0; i < 6; i++) {
+    const m = state.melds[i];
+    if (m.tiles.length === 0) continue;
+    const resolved = resolveWilds(m.tiles, i);
+    const tiles = m.tiles.map((id, ti) =>
+      (i === wtMi && ti === wtTi ? '*' : '') + (isWild(id) ? `${id}>${resolved[ti]}` : id)
+    ).join(' ');
+    const head = i === 5 ? 'pair     ' : `${i + 1} ${m.concealed ? '暗' : '明'} ${typeLabel[m.type] || '?'}  `;
+    lines.push(`${head}${tiles}`);
+  }
+
+  const flowers = [...state.selectedFlowers];
+  lines.push(`flowers: ${flowers.length ? flowers.map(resolvedName).join(', ') : 'none'}`);
+
+  const extras = [`won: ${c.wonFrom === 'self' ? 'self-draw' : 'discard'}`];
+  const dealerIs = c.dealerRole === 'other'
+    ? (c.wonFrom === 'self' ? 'a payer' : 'not involved')
+    : `the ${c.dealerRole}`;
+  extras.push(`dealer: ${dealerIs}` + (dealerBonus(c) !== 'none' ? ` (streak ${c.dealerStreak})` : ''));
+  if (c.winType !== 'normal') extras.push(`winType: ${c.winType}`);
+  if (c.instantWin !== 'none') extras.push(`instant: ${c.instantWin}`);
+  if (c.flowerSpecial !== 'none') extras.push(`flowerSpecial: ${c.flowerSpecial}`);
+  if (c.niGu) extras.push('niGu');
+  lines.push(extras.join(' · '));
+
+  const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
+  lines.push(`total: ${total} fan` + (dealerPays === null ? '' : `, dealer pays ${dealerPays}`));
+  for (const r of rows) {
+    if (r.fanEarned > 0) lines.push(`  ${r.chinese} ${r.id} ${r.fanEarned}${r.dealerOnly ? ' (dealer only)' : ''}`);
+  }
+  lines.push('key: *winning tile, a>b wild a played as b, 暗 concealed, 明 exposed');
+  return lines.join('\n');
+}
+
+async function copyHandText() {
+  const text = handToText();
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch (e) {
+    // Older iOS / insecure context: fall back to a hidden textarea
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove();
+  }
+  const btn = document.getElementById('copy-text-btn');
+  btn.textContent = ok ? '✓ Copied' : '✕ Copy failed';
+  clearTimeout(copyHandText._t);
+  copyHandText._t = setTimeout(() => { btn.textContent = '⧉ Copy text'; }, 2000);
+}
+
+// ── Dealer 庄家 ───────────────────────────────────────────────────────────────
+// Taiwanese rule: the dealer's fan (庄家 + 連莊) goes on every payment the
+// dealer is part of. See the dealerBonus notes at the top of scoring.js.
+
+function dealerBonus(c) {
+  if (c.dealerRole === 'winner') return 'all';
+  if (c.wonFrom === 'self') return 'dealer_only';  // the dealer is one of the three payers
+  return c.dealerRole === 'discarder' ? 'all' : 'none';
+}
+
+// A self-draw has no discarder, so that option hides and falls back to Other.
+// The streak only matters when the dealer is in the payment.
+function renderDealerUI() {
+  const c = state.conditions;
+  const selfDraw = c.wonFrom === 'self';
+  if (selfDraw && c.dealerRole === 'discarder') c.dealerRole = 'other';
+  document.querySelectorAll('#dealer-role-btns .won-from-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.role === c.dealerRole);
+    if (btn.dataset.role === 'discarder') btn.style.display = selfDraw ? 'none' : '';
+  });
+  document.getElementById('streak-row').style.display = dealerBonus(c) === 'none' ? 'none' : '';
 }
 
 // ── Live Score Preview ────────────────────────────────────────────────────────
@@ -1027,7 +1139,7 @@ function buildLiveHand() {
     })),
     pair: resolveWilds([...state.melds[5].tiles], 5),
     flowers: [],
-    conditions: { ...c, menQing, allFrontType, hasWildTile: !!state.wildTileId, moBao: detectMoBao(), baoGuiWei: detectBaoGuiWei(), waitType: detectWaitType() }
+    conditions: { ...c, menQing, allFrontType, dealerBonus: dealerBonus(c), hasWildTile: !!state.wildTileId, moBao: detectMoBao(), baoGuiWei: detectBaoGuiWei(), waitType: detectWaitType() }
   };
 }
 
@@ -1035,10 +1147,11 @@ function updateLiveScore() {
   const bar = document.getElementById('live-score-bar');
   if (!bar) return;
   try {
-    const { total, rows } = calculateScore(buildLiveHand(), state.rules);
+    const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
     const active = rows.filter(r => r.fanEarned > 0);
     if (active.length === 0) { bar.style.display = 'none'; return; }
-    document.getElementById('live-fan-count').textContent = total;
+    document.getElementById('live-fan-count').textContent =
+      dealerPays === null ? total : `${total} (庄 ${dealerPays})`;
     const chips = document.getElementById('live-score-chips');
     chips.innerHTML = '';
     for (const r of active) {
@@ -1079,6 +1192,7 @@ function bindEvents() {
 
   // Results screen
   document.getElementById('back-btn').addEventListener('click', () => showScreen('screen-main'));
+  document.getElementById('copy-text-btn').addEventListener('click', copyHandText);
   document.getElementById('restart-btn').addEventListener('click', () => {
     clearAll();
     showScreen('screen-main');
@@ -1095,17 +1209,13 @@ function bindEvents() {
   });
 
   // Win conditions
-  document.getElementById('dealer-btn').addEventListener('click', () => {
-    const next = !state.conditions.dealer;
-    state.conditions.dealer = next;
-    document.getElementById('dealer-btn').classList.toggle('active', next);
-    document.getElementById('streak-row').style.display = next ? '' : 'none';
-    if (!next) {
-      state.conditions.dealerStreak = 0;
-      document.getElementById('cond-dealer-streak').value = 0;
-    }
-    updateLiveScore();
-  });
+  document.querySelectorAll('#dealer-role-btns .won-from-btn').forEach(btn =>
+    btn.addEventListener('click', () => {
+      state.conditions.dealerRole = btn.dataset.role;
+      renderDealerUI();
+      updateLiveScore();
+    })
+  );
   const streakInput = document.getElementById('cond-dealer-streak');
   const setStreak = (n) => {
     const clamped = Math.max(0, Math.min(20, n));
@@ -1116,10 +1226,19 @@ function bindEvents() {
   streakInput.addEventListener('input', (e) => setStreak(Number(e.target.value) || 0));
   document.getElementById('streak-dec').addEventListener('click', () => setStreak(state.conditions.dealerStreak - 1));
   document.getElementById('streak-inc').addEventListener('click', () => setStreak(state.conditions.dealerStreak + 1));
+  const userSetBase = (n) => {
+    setBasePoints(n);
+    localStorage.setItem(BASE_POINTS_KEY, state.conditions.basePoints);
+    updateLiveScore();
+  };
+  document.getElementById('base-points').addEventListener('input', (e) => userSetBase(e.target.value));
+  document.getElementById('base-dec').addEventListener('click', () => userSetBase(state.conditions.basePoints - 1));
+  document.getElementById('base-inc').addEventListener('click', () => userSetBase(state.conditions.basePoints + 1));
   document.getElementById('self-draw-btn').addEventListener('click', () => {
     const isSelf = state.conditions.wonFrom === 'self';
     state.conditions.wonFrom = isSelf ? 'other' : 'self';
     document.getElementById('self-draw-btn').classList.toggle('active', !isSelf);
+    renderDealerUI();
     updateLiveScore();
   });
   document.getElementById('cond-win-type').addEventListener('change', (e) => {

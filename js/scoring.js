@@ -5,12 +5,21 @@
 //   melds: [ { tiles:[id,...], type:'sequence'|'pung'|'kang', concealed:bool }, ... ],
 //   pair:  [ id, id ],
 //   flowers: [id, ...],
-//   conditions: { dealer, dealerStreak, ziMo, menQing, allFrontType,
+//   conditions: { dealerBonus, dealerStreak, ziMo, menQing, allFrontType,
 //                 winType, instantWin, wildcards, moBao, baoGuiWei,
-//                 flowerCount, flowerSpecial, niGu, shiSanYao }
+//                 flowerCount, flowerSpecial, niGu, shiSanYao, basePoints }
 // }
 //
-// Returns: { total, rows: [{rule, fan, category, chinese, pinyin, description_en}] }
+// dealerBonus follows the Taiwanese rule: the dealer's fan (庄家 + 連莊) is
+// added to every payment the dealer is part of, as winner or as payer.
+//   'all'         the dealer won, or the dealer discarded the winning tile
+//   'dealer_only' a non-dealer self-drew, so only the dealer's share carries it
+//   'none'        a non-dealer won off another non-dealer's discard
+//
+// Returns: { total, dealerPays, rows: [{...rule, fanEarned, dealerOnly}] }
+//   total       what each payer pays (every payer, unless dealerPays is set)
+//   dealerPays  the dealer's larger share when dealerBonus is 'dealer_only',
+//               otherwise null
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -54,8 +63,9 @@ const detectors = {
 
   // Pair
   pair_258(hand) {
-    const p = val(hand.pair[0]);
-    return [2, 5, 8].includes(p);
+    // Number tiles only: honors carry internal values too (南 = 2, 中 = 5)
+    if (isHonor(hand.pair[0])) return false;
+    return [2, 5, 8].includes(val(hand.pair[0]));
   },
 
   // Flowers
@@ -411,7 +421,8 @@ function calculateScore(hand, rules) {
   hand = { ...hand, melds: hand.melds.filter(m => m.tiles.length > 0) };
   const c = hand.conditions;
   const rows = [];
-  let total = 0;
+  const dealerIn = c.dealerBonus === 'all' || c.dealerBonus === 'dealer_only';
+  const DEALER_RULES = new Set(['dealer', 'dealer_streak']);
 
   // Track which rules fired to apply exclusions
   const fired = new Set();
@@ -439,7 +450,7 @@ function calculateScore(hand, rules) {
         flower_7steal:   c.flowerSpecial === 'flower_7steal',
         flower_8win:     c.flowerSpecial === 'flower_8win',
         shi_san_yao:     c.shiSanYao,
-        dealer:          c.dealer,
+        dealer:          dealerIn,
         zi_mo:           c.wonFrom === 'self' && !c.menQing,
         men_qing_zi_mo:  c.wonFrom === 'self' && c.menQing,
         yi_du:           c.waitType === 'yi_du',
@@ -464,8 +475,9 @@ function calculateScore(hand, rules) {
     } else if (condition_type === 'count') {
       const fanPer = Number((notes.match(/fan_per=(\d+)/) || [])[1] || 1);
       let cnt = 0;
+      if (id === 'base')          cnt = c.basePoints;
       if (id === 'flower_each')   cnt = c.flowerCount;
-      if (id === 'dealer_streak') cnt = c.dealerStreak;
+      if (id === 'dealer_streak') cnt = dealerIn ? c.dealerStreak : 0;
       if (id === 'ming_gang')     cnt = hand.melds.filter(m => m.type === 'kang' && !m.concealed).length;
       if (id === 'an_gang')       cnt = hand.melds.filter(m => m.type === 'kang' && m.concealed).length;
       if (id === 'yi_bao')        cnt = c.wildcards;
@@ -473,8 +485,8 @@ function calculateScore(hand, rules) {
       if (fanEarned > 0) fired.add(id);
     }
 
-    rows.push({ ...rule, fanEarned });
-    total += fanEarned;
+    const dealerOnly = c.dealerBonus === 'dealer_only' && DEALER_RULES.has(id);
+    rows.push({ ...rule, fanEarned, dealerOnly });
   }
 
   // ── Mutual Exclusions ────────────────────────────────────────────────────
@@ -482,7 +494,7 @@ function calculateScore(hand, rules) {
 
   function suppress(id) {
     const row = rows.find(r => r.id === id);
-    if (row && row.fanEarned > 0) { total -= row.fanEarned; row.fanEarned = 0; }
+    if (row) row.fanEarned = 0;
   }
 
   // 清一色 supersedes 混一色
@@ -526,5 +538,8 @@ function calculateScore(hand, rules) {
   // zi_pung (字) is per-pung via auto detector returning count — fanEarned already reflects that
   // No suppression needed there.
 
-  return { total, rows };
+  const sum = (rs) => rs.reduce((n, r) => n + r.fanEarned, 0);
+  const total = sum(rows.filter(r => !r.dealerOnly));
+  const dealerExtra = sum(rows.filter(r => r.dealerOnly));
+  return { total, dealerPays: dealerExtra > 0 ? total + dealerExtra : null, rows };
 }

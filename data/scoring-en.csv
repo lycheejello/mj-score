@@ -1,4 +1,5 @@
 id,category,chinese,pinyin,description_en,fan,condition_type,notes
+base,Base,底,Dǐ,Base points added to every winning hand (adjustable on the main screen),5,count,fan_per=1; count = base points setting; this fan value is the default
 pair_258,Pair,將眼,Jiāng yǎn,Pair is 2 / 5 / 8,1,auto,
 flower_each,Bonus Tiles,花,Huā,Each bonus tile,1,count,fan_per=1
 flower_none,Bonus Tiles,無花,Wú Huā,No bonus tiles at all,1,auto,
@@ -20,7 +21,7 @@ xiao_san_feng,Honors,小三風,Xiǎosān fēng,Two wind pungs + wind pair,15,aut
 da_san_feng,Honors,大三風,Dà sān fēng,Three wind pungs,20,auto,Superseded by xiao_si_xi
 xiao_si_xi,Honors,小四喜,Xiǎo sì xǐ,Three wind pungs + wind pair,30,auto,Superseded by da_si_xi
 da_si_xi,Honors,大四喜,Dà sì xǐ,Four wind pungs,40,auto,Supersedes xiao_si_xi
-dealer,Dealer,庄家,Zhuāngjiā,Player is the dealer,1,manual,
+dealer,Dealer,庄家,Zhuāngjiā,Dealer is in the payment: wins or pays (Taiwanese rule),1,manual,On a non-dealer self-draw only the dealer pays it
 dealer_streak,Dealer,連一拉一,Lián yī lā yī,Each consecutive win as dealer (enter count),2,count,fan_per=2; count = number of consecutive wins beyond first
 zi_mo,Self Draw,自摸,Zìmō,Win by self draw,1,manual,
 men_qing_zi_mo,Self Draw,門清自摸,Mén qīng zìmō,All concealed melds + self draw,3,manual,Replaces zi_mo
