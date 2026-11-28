@@ -34,6 +34,22 @@ Install as a PWA from Chrome/Safari for offline use and a home-screen icon.
 
 Use **🎲 Sample** to load a preset hand and jump straight to calculating.
 
+**📋 Paste hand** (at the right of the wild tile bar) loads a hand written as text, the reverse of ⧉ Copy text. It replaces the current hand. A full Copy text pastes as is, and so does a shorter hand like this one:
+
+```
+wild: m7
+1 暗  m5 m6 m7
+2 明  z1 z1 z1
+3 暗  p4 p5 p6
+4 暗  b2 b2 b2 b2
+5 暗  m7>p3 p4 *p5
+pair  z5 z5
+flowers: f1, f6
+won: self-draw · dealer: the winner (streak 1)
+```
+
+One meld per line, `*` on the winning tile, `明` for an exposed meld (`暗` or nothing is concealed), and `a>b` for a wild played as something else. The meld numbers and the 順/刻/槓 labels are optional, since the app works out the type from the tiles. Anything the text leaves out goes back to its default: no wild, no flowers, a discard win, the dealer not involved. If the text has a mistake (a tile id that does not exist, five of one tile, two winning tiles), the sheet lists it by line and nothing loads. The parser is `js/hand-text.js`.
+
 **Setup 開局** (beside View Rules) covers the table procedure: seating, breaking the wall, dealing, the wild tile, play and paying. Its wall helper takes the dice total and shows whose wall to break and where. The same text is in [docs/setup.md](docs/setup.md).
 
 ## Scoring rules
@@ -70,6 +86,7 @@ js/
   version.js        APP_VERSION, bumped every release
   tiles.js          tile definitions and lookup table
   csv-parser.js     CSV → array of objects
+  hand-text.js      reads the Copy text format back in (📋 Paste hand)
   scoring.js        scoring engine and rule detectors
   app.js            UI, state, and event handling
 data/
