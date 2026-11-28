@@ -5,9 +5,9 @@ flower_each,Bonus Tiles,花,Huā,Each bonus tile,1,count,fan_per=1
 flower_none,Bonus Tiles,無花,Wú Huā,No bonus tiles at all,1,auto,
 flower_7steal,Bonus Tiles,七搶一,Qī qiǎng yī,Player draws 7th bonus tile from another player — that player pays,40,manual,Special payout rule
 flower_8win,Bonus Tiles,八花,Bā huā,Player has 7–8 bonus tiles — all players pay,40,manual,Exact threshold unclear from source
-lao_shao,Terminal Patterns,老少配,Lǎoshào pèi,111+999 or 123+789 of same suit,2,auto,
+lao_shao,Terminal Patterns,老少配,Lǎoshào pèi,111+999 or 123+789 of same suit,2,auto,Not from the 123 and 789 of an 一條龍
 duan_yao,Terminal Patterns,斷幺,Duàn yao,No terminals / winds / dragons in hand,5,auto,
-yi_tiao_long,Terminal Patterns,一條龍,Yītiáo lóng,Complete 1–9 run in one suit (123+456+789),10,auto,
+yi_tiao_long,Terminal Patterns,一條龍,Yītiáo lóng,Complete 1 to 9 run in one suit (123+456+789),10,auto,Its 123 and 789 don't also score 老少配
 hun_yao,Terminal Patterns,混幺,Hùn yao,Only terminals and winds/dragons — pungs or 123/789 sequences only,10,auto,Superseded by quan_yao if all pungs
 quan_dai_yao,Terminal Patterns,全帶幺,Quán dài yao,Every meld contains a terminal (123/789/111/999 only),20,auto,Superseded by quan_yao
 quan_yao,Terminal Patterns,全幺,Quán yao,All pungs of terminals only (111/999),40,auto,Supersedes quan_dai_yao
