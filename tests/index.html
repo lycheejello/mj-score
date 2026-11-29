@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zi Muo tests</title>
+<style>
+  :root { --bg: #f6f4ef; --text: #1d1d1d; --muted: #666; --pass: #1a7f37; --fail: #c0392b; --line: #ddd; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161616; --text: #eee; --muted: #aaa; --pass: #4cc26a; --fail: #ff6b5b; --line: #333; }
+  }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  h1 { font-size: 1.2rem; margin: 0 0 4px; }
+  #summary { font-weight: 700; margin: 0 0 12px; }
+  #summary.pass { color: var(--pass); } #summary.fail { color: var(--fail); }
+  .case { border-top: 1px solid var(--line); padding: 8px 0; }
+  .case .name { font-weight: 600; }
+  .case .verdict { font-weight: 700; margin-right: 6px; }
+  .case.pass .verdict { color: var(--pass); } .case.fail .verdict { color: var(--fail); }
+  .case pre { margin: 4px 0 0; white-space: pre-wrap; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
+  .case.fail pre { color: var(--text); }
+  iframe { position: absolute; left: -9999px; width: 390px; height: 800px; border: 0; }
+  p.help { color: var(--muted); margin: 0 0 12px; max-width: 60em; }
+</style>
+</head>
+<body>
+<h1>Zi Muo tests</h1>
+<p class="help">Each saved hand in <code>tests/cases.js</code> is loaded into the app (opened below with ?test, so nothing on this device is read or changed) and scored. Every scored hand is also copied as text and pasted back, which must give the same score. Run this before each release.</p>
+<p id="summary">Running…</p>
+<div id="results"></div>
+<iframe id="app" src="../index.html?test" title="app under test"></iframe>
+<script src="cases.js"></script>
+<script>
+const frame = document.getElementById('app');
+
+function waitForApp() {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      try {
+        const w = frame.contentWindow;
+        if (w && w.eval && w.eval('typeof state !== "undefined" && state.rules.length > 0')) return resolve(w);
+      } catch (e) { /* not loaded yet */ }
+      if (Date.now() - started > 15000) return reject(new Error('the app did not load'));
+      setTimeout(tick, 50);
+    };
+    tick();
+  });
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+function slotsText(app) {
+  return app('state.melds').map(m => m.tiles.join(' '));
+}
+
+function runCase(w, c) {
+  const app = (expr) => w.eval(expr);
+  const state = app('state');
+  const problems = [];
+  const notes = [];
+
+  state.prefs.autoWild = !!(c.prefs && c.prefs.autoWild);
+  state.prefs.autoMelds = !!(c.prefs && c.prefs.autoMelds);
+  w.loadHand({});
+
+  if (c.hand !== undefined) {
+    const { errors, hand } = w.parseHandText(c.hand, {
+      winTypes: w.selectValues('cond-win-type'),
+      instantWins: w.selectValues('cond-instant'),
+      flowerSpecials: w.selectValues('cond-flower-special'),
+    });
+    if (errors.length) return { problems: ['Paste refused the hand: ' + errors.join('; ')], notes };
+    w.loadHand(hand);
+  }
+
+  for (const step of c.steps || []) {
+    const [cmd, a, b] = step.split(/\s+/);
+    if (cmd === 'slot') w.onMeldSlotClick(a === 'pair' ? 5 : Number(a) - 1);
+    else if (cmd === 'x') { w.removeTileAt(Number(a) - 1, Number(b) - 1); w.updateLiveScore(); }
+    else if (cmd === 'star') { state.winningTile = `${Number(a) - 1}-${Number(b) - 1}`; w.updateLiveScore(); }
+    else w.onPaletteTileClick(app('TILE_BY_ID')[cmd]);
+  }
+
+  if (c.melds) {
+    const got = slotsText(app);
+    const want = [...c.melds, '', '', '', '', '', ''].slice(0, 6);
+    if (!sameList(got, want)) problems.push(`slots: got [${got.join(' | ')}], want [${want.join(' | ')}]`);
+  }
+  if (c.active !== undefined) {
+    const got = state.activeMeldIndex === null ? null : state.activeMeldIndex + 1;
+    if (got !== c.active) problems.push(`picked slot: got ${got}, want ${c.active}`);
+  }
+  if (c.winning !== undefined) {
+    const [mi, ti] = (state.winningTile || '-').split('-').map(Number);
+    const got = state.winningTile ? state.melds[mi].tiles[ti] + ` in slot ${mi + 1}` : null;
+    if (got !== c.winning) problems.push(`winning tile: got ${got}, want ${c.winning}`);
+  }
+  if (c.subs !== undefined) {
+    const got = Object.entries({ ...state.wildcardSubs, ...state.autoSubs })
+      .map(([k, v]) => { const [mi, ti] = k.split('-').map(Number); return `${mi + 1}-${ti + 1}>${v}`; }).sort();
+    if (!sameList(got, [...c.subs].sort())) problems.push(`wild picks: got [${got.join(', ')}], want [${c.subs.join(', ')}]`);
+  }
+
+  const check = w.checkHand();
+  if (c.errors) {
+    for (const want of c.errors) {
+      if (!check.errors.some(e => e.includes(want))) problems.push(`expected the error "${want}", got [${check.errors.join(' / ') || 'none'}]`);
+    }
+    return { problems, notes };
+  }
+  const wantsScore = c.total !== undefined || c.rules || c.has || c.lacks;
+  if (!wantsScore && c.hand === undefined) return { problems, notes };
+  if (!wantsScore) problems.push('no expected score written for this hand');
+
+  if (check.errors.length) return { problems: [...problems, 'Calculate refuses it: ' + check.errors.join(' / ')], notes };
+  if (!w.winningTileExists()) problems.push('no winning tile (★)');
+
+  const score = (h) => w.calculateScore(h, state.rules);
+  const { total, rows } = score(w.buildLiveHand());
+  const paid = rows.filter(r => r.fanEarned > 0 && !r.dealerOnly).map(r => `${r.id} ${r.fanEarned}`);
+  notes.push(`total ${total}: ${paid.join(', ')}`);
+
+  if (c.total !== undefined && total !== c.total) problems.push(`total: got ${total}, want ${c.total}`);
+  if (c.rules) {
+    const extra = paid.filter(x => !c.rules.includes(x));
+    const missing = c.rules.filter(x => !paid.includes(x));
+    if (extra.length) problems.push('pays but should not: ' + extra.join(', '));
+    if (missing.length) problems.push('should pay but does not: ' + missing.join(', '));
+  }
+  for (const id of c.has || []) if (!paid.some(x => x.split(' ')[0] === id)) problems.push(`should pay ${id}`);
+  for (const id of c.lacks || []) if (paid.some(x => x.split(' ')[0] === id)) problems.push(`should not pay ${id}`);
+
+  // Copy text must be plain ASCII and paste back to the same score
+  const text = w.handToText();
+  if (/[^\x00-\x7f]/.test(text)) problems.push('Copy text has non-ASCII characters: ' + [...new Set(text.match(/[^\x00-\x7f]/g))].join(''));
+  const again = w.parseHandText(text, {
+    winTypes: w.selectValues('cond-win-type'),
+    instantWins: w.selectValues('cond-instant'),
+    flowerSpecials: w.selectValues('cond-flower-special'),
+  });
+  if (again.errors.length) problems.push('Copy text does not paste back: ' + again.errors.join('; '));
+  else {
+    w.loadHand(again.hand);
+    const back = score(w.buildLiveHand()).total;
+    if (back !== total) problems.push(`Copy text pastes back as ${back}, not ${total}`);
+  }
+  return { problems, notes };
+}
+
+waitForApp().then(w => {
+  const out = document.getElementById('results');
+  let pass = 0;
+  const failures = [];
+  for (const c of CASES) {
+    let res;
+    try { res = runCase(w, c); } catch (e) { res = { problems: ['threw: ' + e.message], notes: [] }; }
+    const ok = res.problems.length === 0;
+    if (ok) pass++; else failures.push({ name: c.name, problems: res.problems });
+    const div = document.createElement('div');
+    div.className = `case ${ok ? 'pass' : 'fail'}`;
+    div.innerHTML = `<span class="verdict">${ok ? 'PASS' : 'FAIL'}</span><span class="name"></span><pre></pre>`;
+    div.querySelector('.name').textContent = c.name;
+    div.querySelector('pre').textContent = [...res.problems, ...res.notes].join('\n');
+    out.appendChild(div);
+  }
+  const summary = document.getElementById('summary');
+  summary.textContent = `${pass} of ${CASES.length} pass`;
+  summary.className = pass === CASES.length ? 'pass' : 'fail';
+  document.title = `Zi Muo tests: ${pass}/${CASES.length}`;
+  window.testSummary = { pass, total: CASES.length, failures };
+}).catch(e => {
+  document.getElementById('summary').textContent = 'Could not run: ' + e.message;
+  window.testSummary = { pass: 0, total: CASES.length, failures: [{ name: 'load', problems: [e.message] }] };
+});
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ const ASSETS = [
   './js/tiles.js',
   './js/csv-parser.js',
   './js/hand-text.js',
+  './js/arrange.js',
   './js/scoring.js',
   './js/app.js',
   './js/install.js',

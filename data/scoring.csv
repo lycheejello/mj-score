@@ -25,34 +25,34 @@ dealer,Dealer,庄家,Zhuāngjiā,Dealer is in the payment: wins or pays (Taiwane
 dealer_streak,Dealer,連一拉一,Lián yī lā yī,Each consecutive win as dealer (enter count),2,count,fan_per=2; count = number of consecutive wins beyond first
 zi_mo,Self Draw,自摸,Zìmō,Win by self draw,1,manual,
 men_qing_zi_mo,Self Draw,門清自摸,Mén qīng zìmō,All concealed melds + self draw,3,manual,Replaces zi_mo
-yi_du,Winning Tile,一獨,Yī dú,Win on single out where other outs existed (e.g. 12345 draw 3),1,manual,Points accuracy uncertain
+yi_du,Winning Tile,一獨,Yī dú,Win on single out where other outs existed (e.g. 12345 draw 3),1,manual,Not on a plain two-sided wait; also a 獨獨 shape with a wild in the winning meld
 dui_peng,Winning Tile,對碰/洞洞,Duì pèng / Dòng dòng,Win by completing a pung (1122 → win on 1),1,manual,Points accuracy uncertain
-du_du,Winning Tile,獨獨,Dú dú,Win on closed/middle position or pair wait (12 draw 3; 13 draw 2; pair wait),2,manual,Description/points accuracy uncertain
+du_du,Winning Tile,獨獨,Dú dú,Win on closed/middle position or pair wait (12 draw 3; 13 draw 2; pair wait),2,manual,Only when the winning tile was the one tile that could win
 qiang_gang,Winning Tile,搶槓,Qiǎng gàng,Win on tile another player adds to an exposed pung to make a kong,1,manual,
 gang_shang_gang,Winning Tile,槓上槓,Gàng shàng gàng,Win on the extra draw tile after a kong or flower replacement,1,manual,
 xiao_ping,Pung,小平,Xiǎopíng,All sequences (no pungs) with flowers,4,auto,Requires at least one flower; superseded by da_ping if no flowers
 da_ping,Pung,大平,Dàpíng,All sequences (no pungs) and no flowers,10,auto,Supersedes xiao_ping
-er_an_ke,Pung,二暗楷,Èr àn gàng,Exactly 2 concealed pungs/kongs,3,auto,Superseded by san_an_ke etc.
+er_an_ke,Pung,二暗楷,Èr àn gàng,Exactly 2 concealed pungs/kongs,3,auto,A pung finished by a discard counts as exposed; superseded by san_an_ke etc.
 san_an_ke,Pung,三暗楷,Sān àn kǎi,Exactly 3 concealed pungs/kongs,10,auto,Superseded by si_an_ke etc.
 si_an_ke,Pung,四暗楷,Sì àn kǎi,Exactly 4 concealed pungs/kongs,20,auto,Superseded by wu_an_ke
 wu_an_ke,Pung,五暗楷,Wǔ àn kǎi,All 5 melds are concealed pungs/kongs,40,auto,Supersedes lower an_ke counts
 peng_peng_hu,Pung,碰碰胡,Pèng pèng hú,All pungs/kongs + 1 pair,15,auto,
 ming_gang,Kang,明槓,Míng gàng,Exposed kong,1,count,fan_per=1; count = number of exposed kongs
 an_gang,Kang,暗槓,Àn gàng,Concealed kong,2,count,fan_per=2; count = number of concealed kongs
-si_gui_yi,Kang,四歸一,Sì guī yī,All 4 copies of one tile split over 2 groups (444+345),2,auto,Not a declared kang; a wild standing in for the tile is not a copy
-si_gui_er,Kang,四歸二,Sì guī èr,All 4 copies of one tile split over 3 groups (123+123+33),5,auto,Not a declared kang; a wild standing in for the tile is not a copy
-si_gui_san,Kang,四歸三,Sì guī sān,All 4 copies of one tile split over 4 groups (123+123+234+345),10,auto,Not a declared kang; a wild standing in for the tile is not a copy
-yi_ban_gao,Repeated Patterns,一般高,Yībān gāo,Two identical sequences in same suit (123+123),3,auto,
-wei_ba,Repeated Patterns,尾巴,Wěibā,Three consecutive numbers — two as pung and third as pair (111+222+33),5,auto,
+si_gui_yi,Kang,四歸一,Sì guī yī,All 4 copies of one tile split over 2 groups (444+345),2,auto,Not a declared kang; a wild playing the tile counts as a copy
+si_gui_er,Kang,四歸二,Sì guī èr,All 4 copies of one tile split over 3 groups (123+123+33),5,auto,Not a declared kang; a wild playing the tile counts as a copy
+si_gui_san,Kang,四歸三,Sì guī sān,All 4 copies of one tile split over 4 groups (123+123+234+345),10,auto,Not a declared kang; a wild playing the tile counts as a copy
+yi_ban_gao,Repeated Patterns,一般高,Yībān gāo,Two identical sequences in same suit (123+123),3,auto,Not paid again inside a 雙龍抱
+wei_ba,Repeated Patterns,尾巴,Wěibā,Three numbers in a row in one suit: two pungs and the pair in any place (111+222+33; 11+222+333; 111+22+333),5,auto,
 san_xiang_feng,Repeated Patterns,三相逢,Sān xiàng féng,Same sequence in all 3 suits OR same pung in 3 suits OR 3 consecutive pungs in 1 suit,10,auto,
-shuang_long_bao,Repeated Patterns,雙龍抱,Shuānglóng bào,Two pairs of identical sequences (123+123+456+456),20,auto,
+shuang_long_bao,Repeated Patterns,雙龍抱,Shuānglóng bào,Two pairs of identical sequences (123+123+456+456),20,auto,Replaces its two 一般高
 ban_qiu,All Tiles in Front,半求,Bàn qiú,All tiles exposed + win by self draw,5,manual,
 quan_qiu,All Tiles in Front,全求,Quán qiú,All tiles exposed + win by discard,10,manual,
 tian_ting,Instant Win,天聽,Tiān tīng,Dealt a winning hand (tenpai from deal) — everyone pays,20,manual,
 tian_hu,Instant Win,天糊,Tiān hú,Dealer wins on first draw — everyone pays,30,manual,
 di_hu,Instant Win,地糊,Dì hú,Non-dealer wins on dealer's first discard — dealer pays,40,manual,
 wu_men_qi,Special Hands,五門齊,Wǔ mén qí,Hand contains all 5 suits (bamboo + character + circle + wind + dragon),10,auto,
-ni_gu_ni_gu,Special Hands,尼故尼故,Ní gù ní gù,All pairs (7 pairs for 17-tile hand),25,manual,Special hand — no standard meld grouping
+ni_gu_ni_gu,Special Hands,尼故尼故,Ní gù ní gù,7 pairs and a pung (17 tiles); 4 of a kind can be 2 of the pairs,25,manual,Special hand: no standard meld grouping
 hun_yi_se,Special Hands,混一色,Hùn yīsè,All tiles from one suit plus winds/dragons,15,auto,Superseded by qing_yi_se
 qing_yi_se,Special Hands,清一色,Qīngyīsè,All tiles from exactly one suit (no winds/dragons),40,auto,Supersedes hun_yi_se
 wu_bao,Wildcards,無寶,Wú bǎo,No wildcards used,1,auto,

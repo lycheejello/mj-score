@@ -3,13 +3,12 @@
 // Input: hand object produced by app.js
 // {
 //   melds: [ { tiles:[id,...], type:'sequence'|'pung'|'kang', concealed:bool,
-//              wild:[bool,...] }, ... ],
+//              won:bool }, ... ],
 //   pair:  [ id, id ],
-//   pairWild: [bool, bool],
-//   (tiles are as played, wilds already resolved; wild[i] marks a wild
-//    standing in for another tile, so rules that need real copies can skip it)
+//   (tiles are as played, wilds already resolved; won marks the meld that
+//    holds the winning tile)
 //   flowers: [id, ...],
-//   conditions: { dealerBonus, dealerStreak, ziMo, menQing, allFrontType,
+//   conditions: { dealerBonus, dealerStreak, wonFrom, menQing, allFrontType,
 //                 winType, instantWin, wildcards, moBao, baoGuiWei,
 //                 flowerCount, flowerSpecial, niGu, basePoints }
 // }
@@ -57,29 +56,30 @@ function allOneSuitPlusHonors(hand) {
   return nonZ.length === 1 && suits.has('z');
 }
 
+// 暗刻: concealed pungs and concealed kangs. A pung finished by a discard was
+// made from another player's tile, so on a discard win it counts as exposed.
 function concealedPungCount(hand) {
-  return hand.melds.filter(m => m.tiles.length > 0 && m.concealed && m.type !== 'sequence').length;
+  const offDiscard = hand.conditions.wonFrom !== 'self';
+  return hand.melds.filter(m =>
+    m.tiles.length > 0 && m.concealed && m.type !== 'sequence' && !(m.won && offDiscard)
+  ).length;
 }
 
 // 四歸 (four return): all four copies of one tile held without declaring them a
 // kang, split over the melds and the pair. 444 + 345 is two groups (四歸一),
 // 123 + 123 + 33 is three (四歸二), 123 + 123 + 234 + 345 is four (四歸三).
-// A declared kang is not split, so it is left out. A wild standing in for the
-// tile is not a real copy; a wild played as itself and a stand-in 白 are.
-// Returns, for each tile with all four copies, how many groups they sit in.
+// A declared kang is not split, so it is left out. Tiles are read as played, so
+// a wild playing the tile counts as one of its copies.
+// Returns, for each tile with four or more copies, how many groups they sit in.
 function siGuiSpreads(hand) {
-  const groups = [
-    ...hand.melds.filter(m => m.type !== 'kang').map(m => ({ tiles: m.tiles, wild: m.wild })),
-    { tiles: hand.pair, wild: hand.pairWild },
-  ];
+  const groups = [...hand.melds.filter(m => m.type !== 'kang').map(m => m.tiles), hand.pair];
   const copies = {};
   const spread = {};
-  for (const g of groups) {
-    const real = g.tiles.filter((_, i) => !g.wild?.[i]);
-    for (const id of real) copies[id] = (copies[id] || 0) + 1;
-    for (const id of new Set(real)) spread[id] = (spread[id] || 0) + 1;
+  for (const tiles of groups) {
+    for (const id of tiles) copies[id] = (copies[id] || 0) + 1;
+    for (const id of new Set(tiles)) spread[id] = (spread[id] || 0) + 1;
   }
-  return Object.keys(copies).filter(id => copies[id] === 4).map(id => spread[id]);
+  return Object.keys(copies).filter(id => copies[id] >= 4).map(id => spread[id]);
 }
 
 // ── Auto Detectors ────────────────────────────────────────────────────────────
@@ -292,17 +292,19 @@ const detectors = {
   },
 
   wei_ba(hand) {
-    // 111+222+33 — two consecutive pungs, pair is next number
-    const pungs = hand.melds.filter(m => m.type !== 'sequence' && meldSuit(m) !== 'z');
-    for (const p1 of pungs) {
-      for (const p2 of pungs) {
-        if (p1 === p2) continue;
-        if (meldSuit(p1) !== meldSuit(p2)) continue;
-        const v1 = val(p1.tiles[0]); const v2 = val(p2.tiles[0]);
-        if (Math.abs(v1 - v2) === 1) {
-          const pairVal = Math.max(v1, v2) + 1;
-          if (val(hand.pair[0]) === pairVal && suit(hand.pair[0]) === meldSuit(p1)) return true;
-        }
+    // Three numbers in a row in one suit, two of them pungs and one the pair,
+    // with the pair in any place: 111+222+33, 11+222+333 or 111+22+333
+    const ps = suit(hand.pair[0]);
+    if (!ps || ps === 'z') return false;
+    const pv = val(hand.pair[0]);
+    const pungVals = hand.melds
+      .filter(m => m.type !== 'sequence' && meldSuit(m) === ps)
+      .map(m => val(m.tiles[0]));
+    for (const a of pungVals) {
+      for (const b of pungVals) {
+        if (a >= b) continue;
+        const run = [a, b, pv].sort((x, y) => x - y);
+        if (run[1] === run[0] + 1 && run[2] === run[1] + 1) return true;
       }
     }
     return false;
@@ -526,6 +528,9 @@ function calculateScore(hand, rules) {
 
   // 四寶 supersedes 一寶 count
   if (fired.has('si_bao')) suppress('yi_bao');
+
+  // 雙龍抱 is two 一般高 already (123+123 and 456+456), so they don't pay again
+  if (fired.has('shuang_long_bao')) suppress('yi_ban_gao');
 
   // 無字無花 supersedes 無字 and 無花
   if (fired.has('wu_zi_wu_hua')) { suppress('wu_zi'); suppress('flower_none'); }

@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Zi Muo">
@@ -38,7 +38,7 @@
   <!-- Wild Tile Selector -->
   <div class="wild-tile-bar">
     <span class="won-from-label">Wild tile 寶</span>
-    <button id="wild-tile-btn" class="wild-tile-btn">—</button>
+    <button id="wild-tile-btn" class="wild-tile-btn">none</button>
     <span id="wild-count-badge" class="wild-count-badge" style="display:none">0 寶</span>
     <button id="paste-btn" class="ruleset-view-btn paste-btn">📋 Paste hand</button>
   </div>
@@ -142,16 +142,33 @@
       </div>
 
       <div class="condition-row">
-        <label>Seven pairs 尼故尼故?</label>
+        <label>7 pairs + a pung 尼故尼故?</label>
         <label class="toggle"><input type="checkbox" id="cond-ni-gu"><span class="toggle-slider"></span></label>
       </div>
     </div>
   </details>
 
   <div id="live-score-bar" class="live-score-bar" style="display:none">
-    <span class="live-score-total"><span id="live-fan-count">0</span> fan<span id="live-dealer-pays"></span></span>
+    <span class="live-score-total"><span id="live-fan-count">0</span> fan<span id="live-partial"></span><span id="live-dealer-pays"></span></span>
     <div id="live-score-chips" class="live-score-chips"></div>
   </div>
+
+  <!-- Device options, kept on this device (js/app.js, Options) -->
+  <details class="conditions-details" id="options-details">
+    <summary>Options <span class="caret">▸</span></summary>
+    <div class="conditions-body">
+      <div class="condition-row">
+        <label for="pref-auto-wild">Pick wilds for me
+          <span class="option-help">A 寶 left on 寶? plays as the tile that scores best. Tap it to choose yourself.</span></label>
+        <label class="toggle"><input type="checkbox" id="pref-auto-wild"><span class="toggle-slider"></span></label>
+      </div>
+      <div class="condition-row">
+        <label for="pref-auto-melds">Find the melds for me
+          <span class="option-help">Tap the tiles in any order. Once all 17 are in, the app sorts them into the melds and pair that score best. Exposed 👁 melds and kangs stay as you entered them.</span></label>
+        <label class="toggle"><input type="checkbox" id="pref-auto-melds"><span class="toggle-slider"></span></label>
+      </div>
+    </div>
+  </details>
 
   <div class="step-footer">
     <button id="clear-btn" class="btn-ghost-footer">✕ Clear</button>
@@ -434,6 +451,7 @@
   <div class="wild-picker-panel">
     <div id="wild-picker-title" class="wild-picker-title"></div>
     <div id="wild-picker-grid" class="wild-picker-grid"></div>
+    <div id="wild-picker-actions" class="wild-picker-actions" style="display:none"></div>
   </div>
 </div>
 
@@ -441,10 +459,10 @@
 <div id="paste-sheet" class="wild-picker-overlay" style="display:none">
   <div class="wild-picker-panel paste-panel">
     <div class="wild-picker-title">Paste a hand</div>
-    <p class="paste-help">Paste a hand written as text, like the one ⧉ Copy text makes. It replaces the hand you have now. One meld per line, * on the winning tile, 明 for an exposed meld.</p>
+    <p class="paste-help">Paste a hand written as text, like the one ⧉ Copy text makes. It replaces the hand you have now. One meld per line, * on the winning tile, exposed for an exposed meld.</p>
     <textarea id="paste-text" class="paste-text" rows="9" spellcheck="false"
       autocapitalize="off" autocomplete="off" autocorrect="off"
-      placeholder="wild: none&#10;1 暗  m5 m6 m7&#10;2 明  z1 z1 z1&#10;3 暗  p4 p5 p6&#10;4 暗  b2 b3 b4&#10;5 暗  m7 m8 *m9&#10;pair  z5 z5&#10;flowers: f1&#10;won: self-draw"></textarea>
+      placeholder="wild: none&#10;1  m5 m6 m7&#10;2 exposed  z1 z1 z1&#10;3  p4 p5 p6&#10;4  b2 b3 b4&#10;5  m7 m8 *m9&#10;pair  z5 z5&#10;flowers: f1&#10;won: self-draw; base: 5"></textarea>
     <ul id="paste-errors" class="paste-errors" style="display:none"></ul>
     <div class="paste-actions">
       <button id="paste-cancel-btn" class="btn-ghost-footer">Cancel</button>
@@ -489,11 +507,13 @@
 <script src="js/tiles.js"></script>
 <script src="js/csv-parser.js"></script>
 <script src="js/hand-text.js"></script>
+<script src="js/arrange.js"></script>
 <script src="js/scoring.js"></script>
 <script src="js/app.js"></script>
 <script src="js/install.js"></script>
 <script>
-  if ('serviceWorker' in navigator) {
+  // Not under tests/index.html, which opens the app with ?test
+  if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('test')) {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (hadController) window.location.reload();

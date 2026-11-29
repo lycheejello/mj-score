@@ -34,7 +34,7 @@ html, body {
   .tile-btn { width: 40px; height: 52px; }
   .palette-section .palette-row .tile-grid { grid-template-columns: repeat(9, minmax(0, 40px)); }  /* beats the 37px rule below */
   .tile-chip { width: 44px; height: 57px; }
-  .tile-chip .chip-remove { width: 22px; height: 22px; top: -7px; right: -7px; font-size: 0.85rem; }
+  .tile-chip .chip-remove { width: 28px; height: 28px; top: -10px; right: -10px; font-size: 1rem; }
   .suit-pip { width: 22px; }
   .meld-tiles { min-height: 58px; }
 }
@@ -321,15 +321,19 @@ header h1 {
 }
 .tile-chip .chip-face { font-size: 1.35rem; line-height: 1; }
 .tile-chip .chip-label { font-size: 0.55rem; color: var(--text-light); line-height: 1; }
+/* 26px so it is easy to hit; it sits over the corner of the next tile, so it
+   draws above it */
 .tile-chip .chip-remove {
   position: absolute;
-  top: -6px; right: -6px;
-  width: 20px; height: 20px;
+  top: -9px; right: -9px;
+  width: 26px; height: 26px;
+  z-index: 2;
   background: #c0392b;
   color: #fff;
-  border: none;
+  border: 2px solid var(--surface, #fff);
   border-radius: 50%;
-  font-size: 0.78rem;
+  font-size: 0.95rem;
+  font-weight: 700;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   line-height: 1;
@@ -366,6 +370,12 @@ header h1 {
 .wild-sub-btn.has-sub {
   background: var(--gold);
   color: var(--green-dark);
+  font-weight: 700;
+}
+/* Picked by the app ("Pick wilds for me"), not the player */
+.wild-sub-btn.auto-sub {
+  border-style: dashed;
+  background: rgba(212,168,51,0.25);
   font-weight: 700;
 }
 .wild-badge {
@@ -605,6 +615,19 @@ header h1 {
   color: var(--text);
   flex: 1;
 }
+.option-help {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-light);
+}
+
+/* Pinch zoom is allowed, so iOS would zoom in on any field under 16px when it
+   gets focus. Only iOS has -webkit-touch-callout. */
+@supports (-webkit-touch-callout: none) {
+  .streak-value, .select-input { font-size: 16px; }
+}
 
 /* Toggle switch */
 .toggle { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
@@ -731,6 +754,25 @@ header h1 {
   flex-wrap: wrap;
   gap: 4px;
   justify-content: center;
+}
+.wild-picker-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.wild-picker-action {
+  padding: 8px 16px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(255,255,255,0.35);
+  background: rgba(255,255,255,0.08);
+  color: #fff;
+  font-size: 0.85rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wild-picker-action.active {
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
 /* ── Paste a Hand ─────────────────────────────────────────── */
@@ -1040,6 +1082,9 @@ header h1 {
   white-space: nowrap;
   flex-shrink: 0;
 }
+/* The hand is not complete yet: only what the win pays so far */
+#live-partial { font-weight: 400; opacity: 0.8; }
+.live-score-bar.partial { border-style: dashed; }
 .live-score-chips {
   display: flex;
   flex-wrap: wrap;

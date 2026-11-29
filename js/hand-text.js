@@ -5,25 +5,32 @@
 // be tested on its own.
 //
 // What it reads, one item per line, in any order:
-//   wild: m7                      or  wild: none
-//   1 暗 順  m5 m6 *m7             a meld: tiles, * on the winning tile,
-//   2 明 刻  z1 z1 z1               明 for exposed (暗 or nothing is concealed)
-//   pair     z5 z5                 the pair (a line of 2 tiles also counts)
-//   m7>p3                          a wild played as p3; z7>m7 is 白 in the wild's place
-//   flowers: f1, f6               or  flowers: none
-//   won: self-draw · dealer: the winner (streak 2)
-// Meld numbers and the 順/刻/槓 labels are optional; the app works the type out
-// again from the tiles. Everything from a "total:" line on is ignored, so a full
-// Copy text pastes as is. Lines with no tile ids in them (a title, a remark)
-// are skipped.
+//   wild: m7                           or  wild: none
+//   1 concealed sequence  m5 m6 *m7    a meld: tiles, * on the winning tile,
+//   2 exposed pung  z1 z1 z1           exposed (or open) for an exposed meld;
+//                                      concealed, or nothing, is concealed
+//   pair  z5 z5                        the pair (a line of 2 tiles also counts)
+//   m7>p3                              a wild played as p3; z7>m7 is 白 in the wild's place
+//   flowers: f1, f6                    or  flowers: none
+//   won: self-draw; dealer: the winner (streak 2); base: 5
+// Copy text writes only ASCII, so a hand can be typed back on any keyboard.
+// Meld numbers and the sequence/pung/kang labels are optional; the app works
+// the type out again from the tiles. base: is the 底 to score this hand with.
+// Everything from a "total:" line on is ignored, so a full Copy text pastes as
+// is. Lines with no tile ids in them (a title, a remark) are skipped.
 //
-// Tiles can also be written the way the app labels them (B4, M4, C4 for
-// circles, any case), or in Chinese (4餅, 4筒, 四萬, 7條, 7索, 東, 白). Tiles may
-// be separated by spaces or commas.
+// Older Copy text wrote 暗/明 and 順/刻/槓, and those still read. Tiles can also
+// be written the way the app labels them (B4, M4, C4 for circles, any case),
+// or in Chinese (4餅, 4筒, 四萬, 7條, 7索, 東, 白). Tiles may be separated by
+// spaces or commas.
 
-const HAND_TEXT_MELD_LABELS = new Set(['暗', '明', '順', '刻', '槓', '?', '？']);
+const HAND_TEXT_MELD_LABELS = new Set([
+  '暗', '順', '刻', '槓', '?', '？',
+  'concealed', 'closed', 'hidden', 'sequence', 'seq', 'chow', 'run', 'pung', 'pong', 'kang', 'kong', 'gang',
+]);
+const HAND_TEXT_EXPOSED     = new Set(['明', 'exposed', 'open']);
 const HAND_TEXT_TILE_SHAPE  = /^\*?[bmpczf]\d+(>\S*)?$/i;  // looks like a tile, valid or not
-const HAND_TEXT_COND_KEYS   = /^(won|dealer|wintype|instant|flowerspecial|nigu)\b/i;
+const HAND_TEXT_COND_KEYS   = /^(won|dealer|wintype|instant|flowerspecial|nigu|base)\b/i;
 const HAND_TEXT_SUITS       = { b: 'b', m: 'm', p: 'p', c: 'p', z: 'z' };
 const HAND_TEXT_CN_SUITS    = { '萬': 'm', '万': 'm', '筒': 'p', '餅': 'p', '饼': 'p', '條': 'b', '条': 'b', '索': 'b' };
 const HAND_TEXT_CN_NUMBERS  = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '伍': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
@@ -78,7 +85,7 @@ function parseHandText(text, options = {}) {
     if (!line) continue;
 
     if (/^total\s*:/i.test(line)) break;           // the score part of a Copy text
-    if (/^(mj scorer|key\s*:)/i.test(line)) continue;
+    if (/^(mj scorer|zi muo|key\s*:)/i.test(line)) continue;
 
     const keyed = line.match(/^(wild|flowers?)\s*:\s*(.*)$/i);
     if (keyed) {
@@ -105,8 +112,8 @@ function parseHandText(text, options = {}) {
     for (const tok of tokens) {
       if (/^(pair|對|將)$/i.test(tok)) { isPair = true; continue; }
       if (/^\d+[.:)]?$/.test(tok) && meld.tiles.length === 0) continue;  // meld number
-      if (tok === '明') { meld.concealed = false; continue; }
-      if (HAND_TEXT_MELD_LABELS.has(tok)) continue;
+      if (HAND_TEXT_EXPOSED.has(tok.toLowerCase())) { meld.concealed = false; continue; }
+      if (HAND_TEXT_MELD_LABELS.has(tok.toLowerCase())) continue;
 
       const parsed = parseTileToken(tok);
       if (!parsed) {
@@ -238,7 +245,8 @@ function parseFlowerValue(rest, where, errors) {
   return found;
 }
 
-// "won: self-draw · dealer: the winner (streak 2) · winType: qiang_gang · niGu"
+// "won: self-draw; dealer: the winner (streak 2); winType: qiang_gang; niGu; base: 5"
+// (older Copy text joined them with ·)
 function parseConditions(line, where, conditions, errors, options) {
   for (const part of line.split(/\s*[·|;]\s*/)) {
     const m = part.match(/^(\w+)\s*:?\s*(.*)$/);
@@ -266,6 +274,10 @@ function parseConditions(line, where, conditions, errors, options) {
       setChoice(conditions, 'flowerSpecial', value, options.flowerSpecials, where, errors);
     } else if (key === 'nigu') {
       conditions.niGu = !/^(false|no|0)$/.test(v);
+    } else if (key === 'base') {
+      const n = Number(v);
+      if (/^\d+$/.test(v) && n <= 99) conditions.basePoints = n;
+      else errors.push(`${where}: base "${value}" should be a number from 0 to 99`);
     }
   }
 }
