@@ -15,7 +15,11 @@ const state = {
   winningTile: null,          // 'meldIndex-tileIndex' of the winning tile
   selectedFlowers: new Set(), // flower tile ids currently toggled on
   wildTileId: null,           // which tile is the wildcard this game
-  wildcardSubs: {},           // 'meldIndex-tileIndex' → substitute tile id
+  wildcardSubs: {},           // 'meldIndex-tileIndex' → substitute tile id (the player's pick)
+  autoSubs: {},               // the same, picked by the app ("Pick wilds for me")
+
+  // Device options, kept in localStorage (see Options below)
+  prefs: { autoWild: false, autoMelds: false },
 
   conditions: {
     dealerRole: 'other',  // who the dealer is: 'winner' | 'discarder' | 'other'
@@ -37,6 +41,22 @@ const state = {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+// tests/index.html opens the app with ?test: nothing is read from or saved to
+// the device (no draft, no options, the CSV's own 底), so results are the same
+// on every machine.
+const TEST_MODE = new URLSearchParams(location.search).has('test');
+
+function readStore(key) {
+  if (TEST_MODE) return null;
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function writeStore(key, value) {
+  if (TEST_MODE) return;
+  try {
+    if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+  } catch (e) { /* storage full or blocked: the app still works, just unsaved */ }
+}
 
 // Count how many of each tile id are currently placed in melds
 function getUsedCounts() {
@@ -67,15 +87,22 @@ function baiStandsIn() {
 
 // Resolve wildcard tiles to their substitutes before validation:
 //   z7 (白)   → wild tile, when baiStandsIn()
-//   wild tile → sub if set, otherwise itself (stands for itself)
-function resolveWilds(tiles, meldIndex) {
+//   wild tile → the player's pick, else the app's pick, else itself
+// useAuto false leaves out the app's picks (used while working them out).
+function resolveWilds(tiles, meldIndex, useAuto = true) {
   return tiles.map((id, ti) => {
     if (id === 'z7' && baiStandsIn()) return state.wildTileId;
     if (state.wildTileId && id === state.wildTileId) {
-      return state.wildcardSubs[`${meldIndex}-${ti}`] || id;
+      const key = `${meldIndex}-${ti}`;
+      return state.wildcardSubs[key] || (useAuto && state.autoSubs[key]) || id;
     }
     return id;
   });
+}
+
+// What the wild at key plays as, if anything chose: the player's pick first
+function wildSubAt(key) {
+  return state.wildcardSubs[key] || state.autoSubs[key] || null;
 }
 
 // Which tiles of a meld are wilds standing in for another tile. A wild played
@@ -94,12 +121,16 @@ function removeTileAt(meldIndex, ti) {
     return i === ti ? null : `${mi}-${i - 1}`;
   };
   if (state.winningTile) state.winningTile = shift(state.winningTile);
-  const subs = {};
-  for (const [key, sub] of Object.entries(state.wildcardSubs)) {
-    const moved = shift(key);
-    if (moved) subs[moved] = sub;
-  }
-  state.wildcardSubs = subs;
+  const shiftAll = (map) => {
+    const out = {};
+    for (const [key, sub] of Object.entries(map)) {
+      const moved = shift(key);
+      if (moved) out[moved] = sub;
+    }
+    return out;
+  };
+  state.wildcardSubs = shiftAll(state.wildcardSubs);
+  state.autoSubs = shiftAll(state.autoSubs);
   state.melds[meldIndex].tiles.splice(ti, 1);
 }
 
@@ -120,7 +151,7 @@ function detectMoBao() {
 }
 
 // Detect 寶歸位: a copy of the wild tile played as itself. That is a wild with
-// no substitute set, or one whose 寶? picker was set to the wild's own face.
+// no substitute set, or one whose 寶? picker (or the app's pick) is the wild's own face.
 // A stand-in 白 doesn't count, for the same reason as in detectMoBao.
 function detectBaoGuiWei() {
   if (!state.wildTileId) return false;
@@ -128,7 +159,7 @@ function detectBaoGuiWei() {
     const tiles = state.melds[mi].tiles;
     for (let ti = 0; ti < tiles.length; ti++) {
       if (tiles[ti] !== state.wildTileId) continue;
-      const sub = state.wildcardSubs[`${mi}-${ti}`];
+      const sub = wildSubAt(`${mi}-${ti}`);
       if (!sub || sub === state.wildTileId) return true;
     }
   }
@@ -170,7 +201,26 @@ function openWildTilePicker() {
     });
     grid.appendChild(btn);
   }
+  setWildPickerActions([{
+    label: 'No wild this game',
+    active: !state.wildTileId,
+    onClick: () => { setWildTile(null); closeWildPicker(); },
+  }]);
   document.getElementById('wild-picker').style.display = '';
+}
+
+// Buttons under the picker grid: [{ label, active, onClick }]
+function setWildPickerActions(actions) {
+  const row = document.getElementById('wild-picker-actions');
+  row.innerHTML = '';
+  for (const a of actions) {
+    const btn = document.createElement('button');
+    btn.className = `wild-picker-action${a.active ? ' active' : ''}`;
+    btn.textContent = a.label;
+    btn.addEventListener('click', a.onClick);
+    row.appendChild(btn);
+  }
+  row.style.display = actions.length ? '' : 'none';
 }
 
 // Open picker to set what a specific wildcard substitutes for
@@ -191,6 +241,11 @@ function openWildPicker(key) {
     });
     grid.appendChild(btn);
   }
+  setWildPickerActions(state.prefs.autoWild ? [{
+    label: 'Let the app pick',
+    active: !current,
+    onClick: () => { setWildSub(_wildPickerKey, null); closeWildPicker(); },
+  }] : []);
   document.getElementById('wild-picker').style.display = '';
 }
 
@@ -199,17 +254,20 @@ function closeWildPicker() {
   _wildPickerKey = null;
 }
 
+// tileId null clears the wild; picking the current wild again clears it too
 function setWildTile(tileId) {
   state.wildTileId = (state.wildTileId === tileId) ? null : tileId;
   state.wildcardSubs = {};  // reset subs when wild tile changes
+  state.autoSubs = {};
   renderWildTileBtn();
   for (let i = 0; i < 6; i++) { updateMeldType(i); renderMeldSlot(i); }
   updateWildcardCount();
   updateLiveScore();
 }
 
+// subId null hands the wild back to the app's pick (or to playing itself)
 function setWildSub(key, subId) {
-  state.wildcardSubs[key] = subId;
+  if (subId) state.wildcardSubs[key] = subId; else delete state.wildcardSubs[key];
   const mi = Number(key.split('-')[0]);
   updateMeldType(mi);
   renderMeldSlot(mi);
@@ -224,7 +282,7 @@ function renderWildTileBtn() {
     btn.innerHTML = `<span class="tile-face" style="font-size:1.1rem">${tile.face}</span> <span style="font-size:0.75rem">${tile.label}</span>`;
     btn.classList.add('active');
   } else {
-    btn.textContent = '—';
+    btn.textContent = 'none';
     btn.classList.remove('active');
   }
 }
@@ -257,56 +315,74 @@ function updateMeldType(meldIndex) {
   badge.dataset.valid = (detected !== null || meld.tiles.length < 3) ? '1' : '0';
 }
 
-// Derive the wait shape from the starred winning tile.
-// Returns 'yi_du', 'dui_peng', 'du_du', or 'normal'.
-// yi_du fires either when a wild substitutes inside a single-out wait (downgrades du_du)
-// or when the winning tile duplicates a tile placed elsewhere in the hand (multi-out long-chain case).
+// What part the winning tile w plays in one group, read as played:
+//   'single'  the middle of a run, the 3 of 123, the 7 of 789, or the pair
+//   'two'     an end of an open run (45 waiting on 3 or 6)
+//   'pung'    a pung or kang
+// or null when the group is not a meld or pair.
+function waitRole(resolved, isPair, w) {
+  if (isPair) return resolved.length === 2 && resolved[0] === resolved[1] ? 'single' : null;
+  const type = detectMeldType(resolved);
+  if (type === 'pung' || type === 'kang') return 'pung';
+  if (type !== 'sequence') return null;
+  const winVal = TILE_BY_ID[w].value;
+  const vals = resolved.map(id => TILE_BY_ID[id].value).sort((a, b) => a - b);
+  const single = winVal === vals[1] || (winVal === 3 && vals[0] === 1) || (winVal === 7 && vals[2] === 9);
+  return single ? 'single' : 'two';
+}
+
+// Every tile the hand was waiting on before the winning tile w came. Exposed
+// melds and kangs stay as they are (but not the winning meld, which the win
+// made); the other tiles may be split any way.
+function handWaits(winMeld, w) {
+  const free = [];
+  let fixedMelds = 0;
+  for (let i = 0; i < 6; i++) {
+    const m = state.melds[i];
+    if (!m.tiles.length) continue;
+    if (i < 5 && i !== winMeld && (!m.concealed || m.tiles.length === 4)) { fixedMelds++; continue; }
+    free.push(...resolveWilds(m.tiles, i));
+  }
+  const at = free.indexOf(w);
+  if (at === -1) return [w];
+  free.splice(at, 1);
+  const melds = 5 - fixedMelds;
+  if (free.length !== melds * 3 + 1) return [w];  // not a whole hand
+  return waitingTiles(free, melds);
+}
+
+// Derive the wait shape from the starred winning tile:
+//   dui_peng  對碰  the winning tile finished a pung
+//   du_du     獨獨  it finished a single-tile shape (the middle of a run, the
+//                   3 of 123, the 7 of 789, or the pair) and no other tile
+//                   would have won
+//   yi_du     一獨  the same shape, but other tiles would also have won, or a
+//                   wild played inside the winning meld
+//   normal          a two-sided wait: 456 + 45 winning on 6 scores nothing
+// The winning tile may be read in any concealed group holding the same tile,
+// so 12345 winning on 3 is 一獨 whichever 3 carries the ★.
 function detectWaitType() {
-  if (!state.winningTile) return 'normal';
+  if (!winningTileExists()) return 'normal';
   const [mi, ti] = state.winningTile.split('-').map(Number);
-  const meld = state.melds[mi];
+  const tiles = state.melds[mi].tiles;
+  const resolved = resolveWilds(tiles, mi);
+  const w = resolved[ti];
+  const role = waitRole(resolved, mi === 5, w);
+  if (!role) return 'normal';
+  if (role === 'pung') return 'dui_peng';
+
+  const roles = [role];
+  for (let i = 0; i < 6; i++) {
+    const m = state.melds[i];
+    if (i === mi || (i < 5 && (!m.concealed || m.tiles.length === 4))) continue;
+    const other = resolveWilds(m.tiles, i);
+    if (other.includes(w)) roles.push(waitRole(other, i === 5, w));
+  }
+  if (!roles.includes('single')) return 'normal';
 
   // Only a real wild playing as something else counts. A stand-in 白 is an ordinary tile.
-  const meldUsesWildSub = (m, idx) => wildSubFlags(m.tiles, idx).some(Boolean);
-
-  // Pair slot → single-out by definition
-  if (mi === 5) {
-    if (!meld || meld.tiles.length < 2) return 'normal';
-    return meldUsesWildSub(meld, 5) ? 'yi_du' : 'du_du';
-  }
-
-  if (!meld || meld.tiles.length < 3) return 'normal';
-  const resolved = resolveWilds(meld.tiles, mi);
-  const detected = detectMeldType(resolved);
-  if (!detected) return 'normal';
-
-  // Any pung-completion (incl. shanpon) → dui_peng. Wild presence doesn't change this.
-  if (detected === 'pung' || detected === 'kang') return 'dui_peng';
-
-  if (detected === 'sequence') {
-    const winVal = TILE_BY_ID[resolved[ti]]?.value;
-    const vals = resolved.map(id => TILE_BY_ID[id]?.value).sort((a, b) => a - b);
-    if (winVal == null || vals.length !== 3) return 'normal';
-
-    const isSingleOut =
-      (winVal === vals[1]) ||                       // kanchan (middle)
-      (winVal === 7 && vals[2] === 9) ||            // 789 penchan
-      (winVal === 3 && vals[0] === 1);              // 123 penchan
-    if (isSingleOut) {
-      return meldUsesWildSub(meld, mi) ? 'yi_du' : 'du_du';
-    }
-
-    // Multi-out (ryanmen): yi_du fires if winning tile id appears elsewhere in hand
-    const winResolvedId = resolved[ti];
-    for (let i = 0; i < state.melds.length; i++) {
-      if (i === mi) continue;
-      const otherResolved = resolveWilds(state.melds[i].tiles, i);
-      if (otherResolved.includes(winResolvedId)) return 'yi_du';
-    }
-    return 'normal';
-  }
-
-  return 'normal';
+  if (wildSubFlags(tiles, mi).some(Boolean)) return 'yi_du';
+  return handWaits(mi, w).length > 1 ? 'yi_du' : 'du_du';
 }
 
 function maxForSlot(meldIndex) {
@@ -355,20 +431,33 @@ function isThirteenOrphans(tiles) {
   );
 }
 
+// 尼故尼故: 7 pairs and a pung, 17 tiles. Four of a kind counts as two pairs,
+// and five (a pung and a pair of the same tile, with a wild) is allowed too.
+function isSevenPairsAndPung(tiles) {
+  if (tiles.length !== 17) return false;
+  const counts = {};
+  for (const id of tiles) counts[id] = (counts[id] || 0) + 1;
+  const odd = Object.values(counts).filter(n => n % 2 === 1);
+  return odd.length === 1 && odd[0] >= 3;
+}
+
 function checkHand() {
   const errors = [];
   const placed = getTotalTilesPlaced();
   if (placed !== 17) errors.push(`The hand has ${placed} of its 17 tiles.`);
 
   const played = state.melds.flatMap((m, i) => resolveWilds(m.tiles, i));
-  const special = isThirteenOrphans(played) ? 'shi_san_yao'
-                : state.conditions.niGu ? 'ni_gu' : null;
-  if (special) return { errors, special };
-
+  if (isThirteenOrphans(played)) return { errors, special: 'shi_san_yao' };
+  if (state.conditions.niGu) {
+    if (placed === 17 && !isSevenPairsAndPung(played)) {
+      errors.push('尼故尼故 needs 7 pairs and a pung, 17 tiles with no kang.');
+    }
+    return { errors, special: 'ni_gu' };
+  }
   // All 13 orphans but not a 十三幺: say so once, not "not a meld" for every slot
   if (ORPHAN_IDS.every(id => played.includes(id))) {
     errors.push('十三幺 needs one more orphan to pair with and a meld from the other 3 tiles.');
-    return { errors, special };
+    return { errors, special: null };
   }
 
   for (let i = 0; i < 5; i++) {
@@ -379,7 +468,7 @@ function checkHand() {
   }
   const pair = resolveWilds(state.melds[5].tiles, 5);
   if (pair.length === 2 && pair[0] !== pair[1]) errors.push('The pair needs two of the same tile.');
-  return { errors, special };
+  return { errors, special: null };
 }
 
 function isSlotFull(meldIndex) {
@@ -388,6 +477,245 @@ function isSlotFull(meldIndex) {
 
 function allSlotsFull() {
   return state.melds.every((_, i) => isSlotFull(i));
+}
+
+// ── Pick Wilds for Me ─────────────────────────────────────────────────────────
+// With autoWild on, a 寶 left on 寶? plays as the tile that scores best. The
+// app's picks live in state.autoSubs, apart from the player's own picks in
+// state.wildcardSubs, and are worked out again after every change. While the
+// hand is being entered each meld gets a pick that makes it a meld; once all
+// 17 tiles are in, every mix of picks is scored and the best one kept.
+// 尼故尼故 is left alone: its wilds are picked by hand.
+
+const AUTO_WILD_LIMIT = 3000;   // mixes of picks to score at most
+
+function isUnsetWild(mi, ti) {
+  return !!state.wildTileId && state.melds[mi].tiles[ti] === state.wildTileId &&
+         !state.wildcardSubs[`${mi}-${ti}`];
+}
+
+// Distinct orders of a few tiles
+function distinctOrders(ids) {
+  if (ids.length <= 1) return [ids];
+  const out = [];
+  const seen = new Set();
+  ids.forEach((id, i) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const rest of distinctOrders(ids.filter((_, j) => j !== i))) out.push([id, ...rest]);
+  });
+  return out;
+}
+
+// Each way the unset wilds in one slot can play so the slot is a meld (or the
+// pair): a list of { key: tile } maps, the fill that keeps the wilds as
+// themselves first. null when the slot has no unset wild.
+function slotWildFills(mi) {
+  const tiles = state.melds[mi].tiles;
+  const open = tiles.map((_, ti) => ti).filter(ti => isUnsetWild(mi, ti));
+  if (!open.length) return null;
+  const size = tiles.length;
+  if (mi === 5 ? size !== 2 : size < 3) return [];
+  const resolved = resolveWilds(tiles, mi, false);
+  const fixed = resolved.filter((_, ti) => !open.includes(ti));
+  // Which wild plays which tile only matters for the starred one
+  const starOpen = open.some(ti => state.winningTile === `${mi}-${ti}`);
+
+  const fills = [];
+  const seen = new Set();
+  for (const shape of groupShapes(size)) {
+    const rest = [...shape];
+    if (!fixed.every(id => { const k = rest.indexOf(id); if (k === -1) return false; rest.splice(k, 1); return true; })) continue;
+    if (baiStandsIn() && rest.includes('z7')) continue;  // a wild cannot play 白 while 白 stands in
+    for (const order of starOpen ? distinctOrders(rest) : [rest]) {
+      const fill = {};
+      open.forEach((ti, n) => { fill[`${mi}-${ti}`] = order[n]; });
+      const key = JSON.stringify(fill);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      fills.push(fill);
+    }
+  }
+  const selfCount = f => Object.values(f).filter(id => id === state.wildTileId).length;
+  return fills.sort((a, b) => selfCount(b) - selfCount(a));
+}
+
+// The hand's score (what each payer pays), or null when it is not a legal hand
+function scoreIfValid() {
+  if (checkHand().errors.length) return null;
+  return calculateScore(buildLiveHand(), state.rules).total;
+}
+
+function computeAutoSubs() {
+  state.autoSubs = {};
+  if (!state.prefs.autoWild || !state.wildTileId || state.conditions.niGu) return;
+  const slots = [];
+  for (let mi = 0; mi < 6; mi++) {
+    const fills = slotWildFills(mi);
+    if (fills && fills.length) slots.push(fills);
+  }
+  if (!slots.length) return;
+
+  // Each slot on its own first, so a meld reads right while the hand is entered
+  const local = Object.assign({}, ...slots.map(f => f[0]));
+  state.autoSubs = local;
+  if (getTotalTilesPlaced() !== 17) return;
+  if (slots.reduce((n, f) => n * f.length, 1) > AUTO_WILD_LIMIT) return;
+
+  let best = null;
+  const mix = (k, acc) => {
+    if (k === slots.length) {
+      state.autoSubs = acc;
+      const score = scoreIfValid();
+      if (score !== null && (best === null || score > best.score)) best = { score, subs: acc };
+      return;
+    }
+    for (const fill of slots[k]) mix(k + 1, { ...acc, ...fill });
+  };
+  mix(0, {});
+  state.autoSubs = best ? best.subs : local;
+}
+
+// ── Find the Melds for Me ─────────────────────────────────────────────────────
+// With autoMelds on, tiles can go in any order. Once all 17 are in, the
+// concealed ones are sorted into the melds and pair that score best, and the
+// ★ goes to whichever copy of the winning tile scores best. Exposed melds (👁)
+// and kangs stay where they were entered. A hand that already scores as well
+// as anything else is left as it is.
+
+const ARRANGE_LIMIT = 4000;     // layouts to score at most
+
+function snapshotHand() {
+  return {
+    melds: state.melds.map(m => ({ ...m, tiles: [...m.tiles] })),
+    wildcardSubs: { ...state.wildcardSubs },
+    autoSubs: { ...state.autoSubs },
+    winningTile: state.winningTile,
+  };
+}
+
+function restoreHand(snap) {
+  state.melds = snap.melds.map(m => ({ ...m, tiles: [...m.tiles] }));
+  state.wildcardSubs = { ...snap.wildcardSubs };
+  state.autoSubs = { ...snap.autoSubs };
+  state.winningTile = snap.winningTile;
+}
+
+// Put the pieces into a split's groups. The winning piece goes into group
+// `home`; elsewhere real tiles are used before a wild that plays the same tile,
+// so a wild lands outside the winning meld when it can.
+function placePieces(groups, pieces, star, home) {
+  const pool = pieces.filter(p => p !== star);
+  const placed = groups.map(g => g.map(() => null));
+  const order = home === null ? groups.map((_, k) => k) : [home, ...groups.map((_, k) => k).filter(k => k !== home)];
+  if (star) {
+    const n = groups[home].findIndex(t => star.joker ? t.joker : (!t.joker && t.id === star.plays));
+    placed[home][n] = { piece: star, plays: groups[home][n].id };
+  }
+  for (const k of order) {
+    for (let n = 0; n < groups[k].length; n++) {
+      if (placed[k][n]) continue;
+      const t = groups[k][n];
+      let at = t.joker ? pool.findIndex(p => p.joker)
+                       : pool.findIndex(p => !p.joker && !p.manual && p.plays === t.id);
+      if (at === -1 && !t.joker) at = pool.findIndex(p => !p.joker && p.plays === t.id);
+      if (at === -1) return null;
+      placed[k][n] = { piece: pool[at], plays: t.id };
+      pool.splice(at, 1);
+    }
+  }
+  return placed;
+}
+
+// Every layout a split allows: groups made only of jokers try each meld (or
+// pair) they could be, and the ★ tries each group that holds its tile.
+function* splitLayouts(split, pieces) {
+  const star = pieces.find(p => p.star) || null;
+  const openGroups = split.map((g, k) => (g.every(t => t.joker && t.id === null) ? k : -1)).filter(k => k >= 0);
+  const shapesFor = k => (split[k].length === 2 ? jokerPairShapes() : jokerMeldShapes())
+    .filter(shape => !(baiStandsIn() && shape.includes('z7')));
+  const expansions = openGroups.reduce(
+    (acc, k) => acc.flatMap(a => shapesFor(k).map(shape => ({ ...a, [k]: shape }))), [{}]);
+  for (const ex of expansions) {
+    const groups = split.map((g, k) => (ex[k] ? ex[k].map(id => ({ id, joker: true })) : g));
+    const homes = !star ? [null] : groups
+      .map((g, k) => (g.some(t => (star.joker ? t.joker : !t.joker && t.id === star.plays)) ? k : -1))
+      .filter(k => k >= 0);
+    for (const home of homes) {
+      const placed = placePieces(groups, pieces, star, home);
+      if (placed) yield placed;
+    }
+  }
+}
+
+// Write a layout into the free slots: melds in tile order, the pair last
+function applyLayout(placed, freeSlots) {
+  const byTile = (a, b) => TILE_INDEX[a.plays] - TILE_INDEX[b.plays];
+  const melds = placed.slice(0, -1).map(g => [...g].sort(byTile))
+    .sort((a, b) => TILE_INDEX[a[0].plays] - TILE_INDEX[b[0].plays]);
+  const pair = placed[placed.length - 1];
+  const targets = [...freeSlots, 5];
+  const inFree = key => targets.includes(Number(key.split('-')[0]));
+  for (const map of [state.wildcardSubs, state.autoSubs]) {
+    for (const key of Object.keys(map)) if (inFree(key)) delete map[key];
+  }
+  state.winningTile = state.winningTile && inFree(state.winningTile) ? null : state.winningTile;
+  [...melds, pair].forEach((group, k) => {
+    const slot = targets[k];
+    state.melds[slot] = { tiles: group.map(x => x.piece.id), type: slot === 5 ? 'pair' : 'sequence', concealed: true };
+    group.forEach((x, ti) => {
+      const key = `${slot}-${ti}`;
+      if (x.piece.manual) state.wildcardSubs[key] = x.piece.manual;
+      if (x.piece.joker) state.autoSubs[key] = x.plays;
+      if (x.piece.star) state.winningTile = key;
+    });
+  });
+}
+
+// Returns true when it moved tiles
+function autoArrange() {
+  if (!state.prefs.autoMelds || state.conditions.niGu) return false;
+  if (getTotalTilesPlaced() !== 17) return false;
+  if (isThirteenOrphans(state.melds.flatMap((m, i) => resolveWilds(m.tiles, i)))) return false;
+
+  const fixed = [0, 1, 2, 3, 4].filter(i =>
+    state.melds[i].tiles.length && (!state.melds[i].concealed || state.melds[i].tiles.length === 4));
+  const freeSlots = [0, 1, 2, 3, 4].filter(i => !fixed.includes(i));
+  const pieces = [];
+  for (const i of [...freeSlots, 5]) {
+    state.melds[i].tiles.forEach((id, ti) => {
+      const key = `${i}-${ti}`;
+      const isWild = !!state.wildTileId && id === state.wildTileId;
+      const manual = isWild ? state.wildcardSubs[key] || null : null;
+      const joker = isWild && !manual && state.prefs.autoWild;
+      const plays = joker ? null : (id === 'z7' && baiStandsIn()) ? state.wildTileId : (manual || id);
+      pieces.push({ id, manual, joker, plays, star: state.winningTile === key });
+    });
+  }
+  if (pieces.length !== freeSlots.length * 3 + 2) return false;
+  const splits = splitHand(pieces.filter(p => !p.joker).map(p => p.plays),
+                           pieces.filter(p => p.joker).length, freeSlots.length);
+  if (!splits.length) return false;
+
+  const saved = snapshotHand();
+  computeAutoSubs();
+  const current = scoreIfValid();
+  let best = null;
+  let budget = ARRANGE_LIMIT;
+  outer:
+  for (const split of splits) {
+    for (const placed of splitLayouts(split, pieces)) {
+      if (--budget < 0) break outer;
+      applyLayout(placed, freeSlots);
+      const score = scoreIfValid();
+      if (score !== null && (best === null || score > best.score)) best = { score, placed };
+      restoreHand(saved);
+    }
+  }
+  restoreHand(saved);
+  if (!best || (current !== null && best.score <= current)) return false;
+  applyLayout(best.placed, freeSlots);
+  return true;
 }
 
 // ── Ruleset Switching ─────────────────────────────────────────────────────────
@@ -412,7 +740,7 @@ async function switchRuleset(set) {
   } catch (e) {
     console.warn('Could not load', file, e);
   }
-  localStorage.setItem('mj-ruleset', set);
+  writeStore('mj-ruleset', set);
   document.querySelectorAll('.ruleset-btn').forEach(b =>
     b.classList.toggle('active', b.dataset.set === set)
   );
@@ -485,13 +813,46 @@ function setBasePoints(n) {
   document.getElementById('base-points').value = clamped;
 }
 
+// The device's own 底: the player's saved value, else the CSV default. A
+// pasted hand can carry its own 底 for that hand only; Clear goes back to this.
+function deviceBasePoints() {
+  const saved = readStore(BASE_POINTS_KEY);
+  return saved !== null ? Number(saved) : defaultBasePoints();
+}
+
+// ── Options ───────────────────────────────────────────────────────────────────
+// Device settings under Options, both off until turned on:
+//   autoWild   "Pick wilds for me": a 寶 left on 寶? plays as the best tile
+//   autoMelds  "Find the melds for me": tap tiles in any order, the app sorts them
+
+const PREF_KEYS = { autoWild: 'mj-pref-auto-wild', autoMelds: 'mj-pref-auto-melds' };
+
+function loadPrefs() {
+  for (const [name, key] of Object.entries(PREF_KEYS)) state.prefs[name] = readStore(key) === '1';
+  syncPrefToggles();
+}
+
+function syncPrefToggles() {
+  document.getElementById('pref-auto-wild').checked = state.prefs.autoWild;
+  document.getElementById('pref-auto-melds').checked = state.prefs.autoMelds;
+}
+
+function setPref(name, on) {
+  state.prefs[name] = !!on;
+  writeStore(PREF_KEYS[name], on ? '1' : '0');
+  syncPrefToggles();
+  updatePaletteUI();
+  updateSelectionHint();
+  updateLiveScore();
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
   document.querySelector('.version-label').textContent = APP_VERSION;
-  await switchRuleset(localStorage.getItem('mj-ruleset') || 'mj-crew');
-  const savedBase = localStorage.getItem(BASE_POINTS_KEY);
-  setBasePoints(savedBase !== null ? Number(savedBase) : defaultBasePoints());
+  await switchRuleset(readStore('mj-ruleset') || 'mj-crew');
+  setBasePoints(deviceBasePoints());
+  loadPrefs();
   buildPalette();
   buildMeldSlots();
   bindEvents();
@@ -518,25 +879,20 @@ function saveDraft() {
       .filter(([key]) => key.startsWith(`${i}-`))
       .map(([key, sub]) => [key.split('-')[1], sub])),
   });
-  const { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu } = state.conditions;
-  try {
-    if (empty) { localStorage.removeItem(DRAFT_KEY); return; }
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({
-      wildTileId: state.wildTileId,
-      melds: [0, 1, 2, 3, 4].map(slot),
-      pair: slot(5),
-      winningTile: state.winningTile,
-      flowers: [...state.selectedFlowers],
-      conditions: { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu },
-    }));
-  } catch (e) {
-    // Storage full or blocked (some private modes): the app still works, just unsaved
-  }
+  const { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu, basePoints } = state.conditions;
+  writeStore(DRAFT_KEY, empty ? null : JSON.stringify({
+    wildTileId: state.wildTileId,
+    melds: [0, 1, 2, 3, 4].map(slot),
+    pair: slot(5),
+    winningTile: state.winningTile,
+    flowers: [...state.selectedFlowers],
+    conditions: { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu, basePoints },
+  }));
 }
 
 function restoreDraft() {
   let draft = null;
-  try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { /* unreadable: start empty */ }
+  try { draft = JSON.parse(readStore(DRAFT_KEY)); } catch (e) { /* unreadable: start empty */ }
   if (!draft || !Array.isArray(draft.melds)) return;
   try {
     loadHand(draft);
@@ -691,26 +1047,44 @@ function updateFlowerBadge() {
   }
 }
 
+// The next slot with no tiles, looking after `from` first and then from the top
+function nextEmptySlot(from) {
+  for (let k = 1; k <= 6; k++) {
+    const i = (from + k) % 6;
+    if (state.melds[i].tiles.length === 0) return i;
+  }
+  return null;
+}
+
+// With "Find the melds for me" and no slot picked, tiles fill the melds in
+// order, 3 to a meld, then the pair. The app sorts them once all 17 are in.
+function nextOpenSlot() {
+  for (let i = 0; i < 5; i++) if (state.melds[i].tiles.length < 3) return i;
+  return state.melds[5].tiles.length < 2 ? 5 : null;
+}
+
 function onPaletteTileClick(tile) {
-  if (state.activeMeldIndex === null) return;
-  let mi = state.activeMeldIndex;
-  if (isSlotFull(mi)) return;
+  const flow = state.activeMeldIndex === null;
+  if (flow && !state.prefs.autoMelds) return;
+  let mi = flow ? nextOpenSlot() : state.activeMeldIndex;
+  if (mi === null || isSlotFull(mi)) return;
 
   const used = getUsedCounts();
   if ((used[tile.id] || 0) >= 4) return;
 
   // A different tile after a finished pung starts the next meld
-  if (!slotTakesTile(mi, tile.id)) {
-    const next = state.melds.findIndex(m => m.tiles.length === 0);
-    if (next === -1) return;
+  if (!flow && !slotTakesTile(mi, tile.id)) {
+    const next = nextEmptySlot(mi);
+    if (next === null) return;
     mi = next;
     state.activeMeldIndex = next;
   }
 
   state.melds[mi].tiles.push(tile.id);
 
-  // Deselect the meld once it's full (3-tile pungs stay active in case user wants to grow to kang)
-  if (isSlotFull(mi)) state.activeMeldIndex = null;
+  // A full slot hands over to the next empty one. A 3-tile pung is not full:
+  // it stays picked in case it grows to a kang.
+  if (!flow && isSlotFull(mi)) state.activeMeldIndex = nextEmptySlot(mi);
 
   updateMeldType(mi);
   renderMeldSlot(mi);
@@ -737,8 +1111,9 @@ function updatePaletteUI() {
   }
 
   // Dim palette when no meld is active so the user knows to pick a slot first
+  // (with "Find the melds for me" the tiles go in without one)
   document.querySelector('.palette-section')
-    .classList.toggle('no-active-meld', state.activeMeldIndex === null);
+    .classList.toggle('no-active-meld', state.activeMeldIndex === null && !state.prefs.autoMelds);
 
   // Update progress pill
   const total = getTotalTilesPlaced();
@@ -749,8 +1124,11 @@ function updateSelectionHint() {
   const hint = document.getElementById('selection-hint');
   if (state.activeMeldIndex !== null) {
     const label = state.activeMeldIndex === 5 ? 'pair' : `meld ${state.activeMeldIndex + 1}`;
-    hint.textContent = `Filling ${label} — tap tiles below to add`;
+    hint.textContent = `Filling ${label}: tap tiles below to add`;
     hint.classList.add('has-selection');
+  } else if (state.prefs.autoMelds) {
+    hint.textContent = 'Tap the tiles in any order. Once all 17 are in, the app sorts them into melds.';
+    hint.classList.remove('has-selection');
   } else {
     hint.textContent = 'Tap a meld slot above, then tap tiles below to fill it';
     hint.classList.remove('has-selection');
@@ -851,7 +1229,7 @@ function renderMeldSlot(meldIndex) {
     if (isZ7) {
       displayTile = TILE_BY_ID[state.wildTileId];
     } else if (isWildTile) {
-      wildSub = state.wildcardSubs[key] || null;
+      wildSub = wildSubAt(key);
       displayTile = wildSub ? TILE_BY_ID[wildSub] : TILE_BY_ID[tileId];
     } else {
       displayTile = TILE_BY_ID[tileId];
@@ -901,11 +1279,13 @@ function renderMeldSlot(meldIndex) {
       if (meld.tiles[i] !== state.wildTileId) continue;
       hasWilds = true;
       const key = `${meldIndex}-${i}`;
-      const sub = state.wildcardSubs[key];
+      const manual = state.wildcardSubs[key];
+      const sub = manual || state.autoSubs[key];
       const subTile = sub ? TILE_BY_ID[sub] : null;
       const btn = document.createElement('button');
-      btn.className = `wild-sub-btn${sub ? ' has-sub' : ''}`;
-      btn.textContent = !subTile ? '寶?' : sub === state.wildTileId ? '寶歸位' : `寶→${subTile.label}`;
+      btn.className = `wild-sub-btn${manual ? ' has-sub' : sub ? ' auto-sub' : ''}`;
+      btn.textContent = (!subTile ? '寶?' : sub === state.wildTileId ? '寶歸位' : `寶→${subTile.label}`) +
+                        (sub && !manual ? ' auto' : '');
       btn.addEventListener('click', (e) => { e.stopPropagation(); openWildPicker(key); });
       wildRow.appendChild(btn);
     }
@@ -915,11 +1295,12 @@ function renderMeldSlot(meldIndex) {
 
 // ── Calculate & Results ───────────────────────────────────────────────────────
 
-// The dealer fan that only the dealer pays on a non-dealer self-draw, e.g. "庄家 +1, 連一拉一 +2"
-function dealerExtraText(rows, withIds = false) {
+// The dealer fan that only the dealer pays on a non-dealer self-draw, e.g.
+// "庄家 +1, 連一拉一 +2", or with rule ids for Copy text ("dealer +1, ...")
+function dealerExtraText(rows, plain = false) {
   return rows
     .filter(r => r.dealerOnly && r.fanEarned > 0)
-    .map(r => `${r.chinese}${withIds ? ' ' + r.id : ''} +${r.fanEarned}`)
+    .map(r => `${plain ? r.id : r.chinese} +${r.fanEarned}`)
     .join(', ');
 }
 
@@ -1061,8 +1442,8 @@ function loadPreset() {
   });
 }
 
-// A new hand starts from these. Base points 底 are left alone: they are the
-// device's setting, kept across hands.
+// A new hand starts from these. Base points 底 go back to the device's own
+// value (see deviceBasePoints), unless the hand brings its own.
 const HAND_CONDITION_DEFAULTS = {
   wonFrom: 'other', dealerRole: 'other', dealerStreak: 0,
   winType: 'normal', instantWin: 'none', flowerSpecial: 'none', niGu: false,
@@ -1070,17 +1451,21 @@ const HAND_CONDITION_DEFAULTS = {
 
 // Replace the whole hand: used by Clear, 🎲 Sample, 📋 Paste and the saved draft.
 // hand: { wildTileId, melds: [{ tiles, concealed, subs }] (up to 5), pair,
-//         winningTile ('meld-tile'), flowers, conditions (only the keys to set) }
+//         winningTile ('meld-tile'), flowers, conditions (only the keys to set,
+//         basePoints included) }
 // subs maps a tile's position in its meld to what that wild plays as. Anything
 // the hand leaves out goes back to its default, never to what the last hand had.
 function loadHand(hand) {
   state.activeMeldIndex = null;
   state.wildTileId = hand.wildTileId || null;
   state.wildcardSubs = {};
+  state.autoSubs = {};
   state.winningTile = hand.winningTile || null;
   state.selectedFlowers = new Set(hand.flowers || []);
   state.conditions.flowerCount = state.selectedFlowers.size;
-  Object.assign(state.conditions, HAND_CONDITION_DEFAULTS, hand.conditions || {});
+  Object.assign(state.conditions, HAND_CONDITION_DEFAULTS,
+    { basePoints: deviceBasePoints() }, hand.conditions || {});
+  setBasePoints(state.conditions.basePoints);
 
   state.melds = [0, 1, 2, 3, 4, 5].map(i => {
     const src = i < 5 ? hand.melds?.[i] : hand.pair;
@@ -1192,7 +1577,7 @@ function renderResultsPreview() {
     if (isZ7) {
       tile = TILE_BY_ID[state.wildTileId];
     } else if (isWildTile) {
-      wildSub = key ? (state.wildcardSubs[key] || null) : null;
+      wildSub = key ? wildSubAt(key) : null;
       tile = wildSub ? TILE_BY_ID[wildSub] : TILE_BY_ID[tileId];
     } else {
       tile = TILE_BY_ID[tileId] || FLOWER_TILES.find(t => t.id === tileId);
@@ -1282,17 +1667,21 @@ function clearAll() {
 // pasted into a chat instead of sent as a screenshot. Uses the tile ids the
 // engine uses (b/m/p/z), so the hand can be replayed exactly.
 
+// Copy text is plain ASCII, so it can be typed back by hand and pasted
+// anywhere. Rule names go by their id and their pinyin without tone marks.
+function asciiText(str) {
+  return String(str).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '');
+}
+
 function handToText() {
   const c = state.conditions;
   const [wtMi, wtTi] = state.winningTile ? state.winningTile.split('-').map(Number) : [];
-  const resolvedName = (id) => `${id} ${tileName(id)}`;
 
   // Tiles that play as something else: a wild, or 白 standing in for the wild's face
   const isWild = (id) => !!state.wildTileId && (id === state.wildTileId || (id === 'z7' && baiStandsIn()));
 
-  const typeLabel = { sequence: '順', pung: '刻', kang: '槓' };
-  const lines = [`MJ Scorer ${APP_VERSION} · ${RULESET_LABELS[state.ruleSet] || state.ruleSet}`];
-  lines.push(`wild: ${state.wildTileId ? resolvedName(state.wildTileId) : 'none'}`);
+  const lines = [`Zi Muo ${APP_VERSION} (${RULESET_LABELS[state.ruleSet] || state.ruleSet})`];
+  lines.push(`wild: ${state.wildTileId || 'none'}`);
 
   for (let i = 0; i < 6; i++) {
     const m = state.melds[i];
@@ -1301,12 +1690,13 @@ function handToText() {
     const tiles = m.tiles.map((id, ti) =>
       (i === wtMi && ti === wtTi ? '*' : '') + (isWild(id) ? `${id}>${resolved[ti]}` : id)
     ).join(' ');
-    const head = i === 5 ? 'pair     ' : `${i + 1} ${m.concealed ? '暗' : '明'} ${typeLabel[m.type] || '?'}  `;
+    const head = i === 5 ? 'pair  '
+      : `${i + 1} ${m.concealed ? 'concealed' : 'exposed'} ${detectMeldType(resolved) || '?'}  `;
     lines.push(`${head}${tiles}`);
   }
 
   const flowers = [...state.selectedFlowers];
-  lines.push(`flowers: ${flowers.length ? flowers.map(resolvedName).join(', ') : 'none'}`);
+  lines.push(`flowers: ${flowers.length ? flowers.join(', ') : 'none'}`);
 
   const extras = [`won: ${c.wonFrom === 'self' ? 'self-draw' : 'discard'}`];
   const dealerIs = c.dealerRole === 'other'
@@ -1317,16 +1707,16 @@ function handToText() {
   if (c.instantWin !== 'none') extras.push(`instant: ${c.instantWin}`);
   if (c.flowerSpecial !== 'none') extras.push(`flowerSpecial: ${c.flowerSpecial}`);
   if (c.niGu) extras.push('niGu');
-  extras.push(`base: ${c.basePoints}`);  // for the record; Paste keeps the device's own 底
-  lines.push(extras.join(' · '));
+  extras.push(`base: ${c.basePoints}`);  // Paste scores the hand with this 底
+  lines.push(extras.join('; '));
 
   const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
   lines.push(`total: ${total} fan` +
     (dealerPays === null ? '' : ` each, dealer pays ${dealerPays} (${dealerExtraText(rows, true)})`));
   for (const r of rows) {
-    if (r.fanEarned > 0 && !r.dealerOnly) lines.push(`  ${r.chinese} ${r.id} ${r.fanEarned}`);
+    if (r.fanEarned > 0 && !r.dealerOnly) lines.push(`  ${r.id} ${r.fanEarned} (${asciiText(r.pinyin)})`);
   }
-  lines.push('key: *winning tile, a>b a played as b (a wild, or 白 in the wild\'s place), 暗 concealed, 明 exposed');
+  lines.push("key: * winning tile; a>b a played as b (a wild, or z7 standing in for the wild's face)");
   return lines.join('\n');
 }
 
@@ -1387,33 +1777,65 @@ function buildLiveHand() {
   const allExposed = filledMelds.length > 0 && filledMelds.every(m => !m.concealed);
   const allFrontType = allExposed
     ? (c.wonFrom === 'self' ? 'ban_qiu' : 'quan_qiu') : 'none';
+  const winMeld = winningTileExists() ? Number(state.winningTile.split('-')[0]) : null;
   return {
-    melds: state.melds.slice(0, 5).map((m, i) => ({
-      tiles: resolveWilds([...m.tiles], i), type: m.type, concealed: m.concealed,
-      wild: wildSubFlags(m.tiles, i)
-    })),
-    pair: resolveWilds([...state.melds[5].tiles], 5),
-    pairWild: wildSubFlags(state.melds[5].tiles, 5),
+    melds: state.melds.slice(0, 5).map((m, i) => {
+      const tiles = resolveWilds(m.tiles, i);
+      return { tiles, type: detectMeldType(tiles) || 'sequence', concealed: m.concealed, won: i === winMeld };
+    }),
+    pair: resolveWilds(state.melds[5].tiles, 5),
     flowers: [],
     conditions: { ...c, menQing, allFrontType, dealerBonus: dealerBonus(c), hasWildTile: !!state.wildTileId, moBao: detectMoBao(), baoGuiWei: detectBaoGuiWei(), waitType: detectWaitType() }
   };
 }
 
-// Every change to the hand ends with this call, so it also saves the draft.
+// Rules the running score shows while the hand is not complete: the ones that
+// come from how the hand was won, not from its tiles
+const RUNNING_RULES = new Set([
+  'base', 'flower_each', 'flower_7steal', 'flower_8win', 'dealer', 'dealer_streak',
+  'zi_mo', 'men_qing_zi_mo', 'qiang_gang', 'gang_shang_gang', 'tian_ting', 'tian_hu', 'di_hu',
+]);
+
+function handSignature() {
+  return JSON.stringify([state.melds.map(m => m.tiles), state.wildcardSubs, state.autoSubs, state.winningTile]);
+}
+
+// Draw every slot again after the app moved tiles or changed its wild picks
+function refreshAllSlots() {
+  for (let i = 0; i < 6; i++) { updateMeldType(i); renderMeldSlot(i); }
+  updatePaletteUI();
+  updateMeldDropTargets();
+}
+
+// Every change to the hand ends with this call. It sorts the tiles and picks
+// the wilds when those options are on, saves the draft, and shows the score.
 function updateLiveScore() {
+  const before = handSignature();
+  autoArrange();
+  computeAutoSubs();
+  if (handSignature() !== before) refreshAllSlots();
   saveDraft();
+
   const bar = document.getElementById('live-score-bar');
   if (!bar) return;
-  // Only a complete, legal hand gets a score. A half-entered one would show
-  // rules such as 清一色 that the finished hand may not have.
-  if (checkHand().errors.length) { bar.style.display = 'none'; return; }
+  // A complete, legal hand shows its full score. Until then the bar shows only
+  // what the win itself pays (底, flowers, 自摸, dealer), marked "so far": tile
+  // rules such as 清一色 may not hold once the hand is finished.
+  const partial = checkHand().errors.length > 0;
+  const started = getTotalTilesPlaced() > 0 || state.selectedFlowers.size > 0;
+  if (partial && !started) { bar.style.display = 'none'; return; }
   try {
-    const { total, dealerPays, rows } = calculateScore(buildLiveHand(), state.rules);
-    const active = rows.filter(r => r.fanEarned > 0);
+    const { rows } = calculateScore(buildLiveHand(), state.rules);
+    const active = rows.filter(r => r.fanEarned > 0 && (!partial || RUNNING_RULES.has(r.id)));
     if (active.length === 0) { bar.style.display = 'none'; return; }
+    const sum = rs => rs.reduce((n, r) => n + r.fanEarned, 0);
+    const total = sum(active.filter(r => !r.dealerOnly));
+    const extra = sum(active.filter(r => r.dealerOnly));
+    bar.classList.toggle('partial', partial);
     document.getElementById('live-fan-count').textContent = total;
+    document.getElementById('live-partial').textContent = partial ? ' so far' : '';
     document.getElementById('live-dealer-pays').textContent =
-      dealerPays === null ? '' : ` · dealer pays ${dealerPays}`;
+      extra > 0 ? ` · dealer pays ${total + extra}` : '';
     const chips = document.getElementById('live-score-chips');
     chips.innerHTML = '';
     for (const r of active) {
@@ -1523,7 +1945,7 @@ function bindEvents() {
   document.getElementById('streak-inc').addEventListener('click', () => setStreak(state.conditions.dealerStreak + 1));
   const userSetBase = (n) => {
     setBasePoints(n);
-    localStorage.setItem(BASE_POINTS_KEY, state.conditions.basePoints);
+    writeStore(BASE_POINTS_KEY, String(state.conditions.basePoints));
     updateLiveScore();
   };
   document.getElementById('base-points').addEventListener('input', (e) => userSetBase(e.target.value));
@@ -1552,6 +1974,8 @@ function bindEvents() {
     state.conditions.niGu = e.target.checked;
     updateLiveScore();
   });
+  document.getElementById('pref-auto-wild').addEventListener('change', (e) => setPref('autoWild', e.target.checked));
+  document.getElementById('pref-auto-melds').addEventListener('change', (e) => setPref('autoMelds', e.target.checked));
   document.getElementById('show-zero-rules').addEventListener('change', (e) => {
     document.querySelectorAll('.zero-row').forEach(r =>
       r.classList.toggle('show', e.target.checked)
