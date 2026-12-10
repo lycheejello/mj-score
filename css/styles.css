@@ -200,12 +200,14 @@ header h1 {
   background: #fffbe8;
 }
 
+/* Size and offset come from fitTileFaces() in js/app.js, which measures the
+   glyph as this device's font draws it; these defaults fit Noto Sans Symbols 2 */
 .tile-face {
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -38%);
-  font-size: 112cqw;
+  transform: translate(var(--face-dx, -50%), var(--face-dy, -38%));
+  font-size: var(--face-size, 112cqw);
   line-height: 1;
   display: block;
   font-family: var(--font-tile);
@@ -373,8 +375,8 @@ header h1 {
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -38%);
-  font-size: 112cqw;
+  transform: translate(var(--face-dx, -50%), var(--face-dy, -38%));
+  font-size: var(--face-size, 112cqw);
   line-height: 1;
   display: block;
   pointer-events: none;
