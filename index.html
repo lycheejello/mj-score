@@ -37,9 +37,17 @@
 
   <!-- Wild Tile Selector -->
   <div class="wild-tile-bar">
-    <span class="won-from-label">Wild tile 寶</span>
-    <button id="wild-tile-btn" class="wild-tile-btn">none</button>
-    <span id="wild-count-badge" class="wild-count-badge" style="display:none">0 寶</span>
+    <div id="wild-tile-btn" class="meld-slot wild-tile-slot" role="button" tabindex="0">
+      <div class="meld-header">
+        <span class="meld-title">Wild tile 寶</span>
+        <div class="meld-controls">
+          <span id="wild-count-badge" class="wild-count-badge" style="display:none">0 寶</span>
+        </div>
+      </div>
+      <div class="meld-tiles" id="wild-tile-display">
+        <span class="meld-empty-hint">no wild</span>
+      </div>
+    </div>
     <button id="paste-btn" class="ruleset-view-btn paste-btn">📋 Paste hand</button>
   </div>
 
@@ -69,7 +77,7 @@
       <span class="suit-pip suit-z">字</span>
       <div class="tile-grid" id="palette-honor"></div>
     </div>
-    <div class="palette-row">
+    <div class="palette-row palette-row-flower">
       <span class="suit-pip suit-f">花</span>
       <div class="tile-grid" id="palette-flower"></div>
       <span id="flower-count-badge" class="flower-badge" style="display:none"></span>
@@ -450,6 +458,7 @@
 <div id="wild-picker" class="wild-picker-overlay" style="display:none">
   <div class="wild-picker-panel">
     <div id="wild-picker-title" class="wild-picker-title"></div>
+    <div id="wild-picker-preview" class="wild-picker-preview" style="display:none"></div>
     <div id="wild-picker-grid" class="wild-picker-grid"></div>
     <div id="wild-picker-actions" class="wild-picker-actions" style="display:none"></div>
   </div>
