@@ -69,10 +69,92 @@ function getUsedCounts() {
   return counts;
 }
 
+function isNiGuMode() {
+  return !!state.conditions.niGu;
+}
+
+function isPairSlot(meldIndex) {
+  return isNiGuMode() ? meldIndex >= 1 : meldIndex === 5;
+}
+
+function slotLabel(meldIndex) {
+  if (isNiGuMode()) return meldIndex === 0 ? 'Pung 刻' : `Pair ${meldIndex} 對`;
+  return meldIndex === 5 ? 'Pair 對' : `Meld ${meldIndex + 1}`;
+}
+
+function makeEmptySlots(niGu) {
+  if (niGu) {
+    return [
+      { tiles: [], type: 'pung', concealed: true },
+      { tiles: [], type: 'pair', concealed: true },
+      { tiles: [], type: 'pair', concealed: true },
+      { tiles: [], type: 'pair', concealed: true },
+      { tiles: [], type: 'pair', concealed: true },
+      { tiles: [], type: 'pair', concealed: true },
+      { tiles: [], type: 'pair', concealed: true },
+      { tiles: [], type: 'pair', concealed: true },
+    ];
+  }
+  return [
+    { tiles: [], type: 'sequence', concealed: true },
+    { tiles: [], type: 'sequence', concealed: true },
+    { tiles: [], type: 'sequence', concealed: true },
+    { tiles: [], type: 'sequence', concealed: true },
+    { tiles: [], type: 'sequence', concealed: true },
+    { tiles: [], type: 'pair',     concealed: true },
+  ];
+}
+
+// The standard layout as it was when 尼故尼故 was turned on. Turning it off again
+// with the same tiles puts that layout back, exposed melds and all, instead of
+// packing the tiles 3 to a meld with every meld concealed.
+let _layoutBeforeNiGu = null;
+
+// Repack placed tiles when switching between standard (5 melds + 1 pair) and 尼故尼故 (1 pung + 7 pairs)
+function repackMeldsForMode(niGu) {
+  const flat = [];
+  for (let mi = 0; mi < state.melds.length; mi++) {
+    state.melds[mi].tiles.forEach((id, ti) => {
+      const key = `${mi}-${ti}`;
+      flat.push({
+        id,
+        sub: state.wildcardSubs[key] || null,
+        win: state.winningTile === key,
+      });
+    });
+  }
+  const flatKey = JSON.stringify(flat);
+  const saved = _layoutBeforeNiGu;
+  _layoutBeforeNiGu = niGu ? { flatKey, snap: snapshotHand() } : null;
+  if (!niGu && saved && saved.flatKey === flatKey) {
+    restoreHand(saved.snap);
+    state.activeMeldIndex = null;
+    return;
+  }
+  const caps = niGu ? [3, 2, 2, 2, 2, 2, 2, 2] : [3, 3, 3, 3, 3, 2];
+  const slots = makeEmptySlots(niGu);
+  const newSubs = {};
+  let newWin = null;
+  let idx = 0;
+  for (let s = 0; s < slots.length && idx < flat.length; s++) {
+    for (let k = 0; k < caps[s] && idx < flat.length; k++) {
+      const item = flat[idx++];
+      slots[s].tiles.push(item.id);
+      if (item.sub) newSubs[`${s}-${k}`] = item.sub;
+      if (item.win) newWin = `${s}-${k}`;
+    }
+  }
+  state.melds = slots;
+  state.wildcardSubs = newSubs;
+  state.autoSubs = {};
+  state.winningTile = newWin;
+  state.activeMeldIndex = null;
+}
+
 function getTotalTilesPlaced() {
   // The 4th tile of a kang is an extra draw — doesn't count toward 17
   return state.melds.reduce((sum, m, i) => {
-    const count = (i < 5) ? Math.min(m.tiles.length, 3) : m.tiles.length;
+    const count = isPairSlot(i) ? m.tiles.length : Math.min(m.tiles.length, 3);
     return sum + count;
   }, 0);
 }
@@ -184,14 +266,68 @@ function updateWildcardCount() {
 // ── Wildcard Picker ───────────────────────────────────────────────────────────
 
 let _wildPickerKey = null;
+let _pickerMeldIndex = null;
+let _pickerShowAllTiles = false;
+// The tiles when the player went Back from the results. If they change before
+// the next Calculate, the ★ is asked for again; a condition change alone (自摸,
+// dealer, win type) goes straight to the results.
+let _tilesAtBack = null;
+
+function tilesSignature() {
+  return JSON.stringify([state.wildTileId, state.melds.map(m => m.tiles)]);
+}
+
+function syncScrollLock() {
+  const open = [...document.querySelectorAll('.wild-picker-overlay')]
+    .some(el => el.style.display !== 'none');
+  document.body.classList.toggle('modal-open', open);
+}
+
+function showWildPickerOverlay() {
+  document.getElementById('wild-picker').style.display = '';
+  syncScrollLock();
+}
+
+// Render tile buttons grouped into 4 rows: Bamboo, Man, Pin, and Honors (Winds + Dragons)
+function renderPickerSuitRows(grid, makeBtn) {
+  grid.innerHTML = '';
+  grid.classList.remove('combo-list', 'flower-grid', 'winning-grid');
+  grid.classList.add('suit-rows');
+  const groups = [
+    { suit: 'b', label: '竹', tiles: BAMBOO_TILES },
+    { suit: 'm', label: '萬', tiles: MAN_TILES },
+    { suit: 'p', label: '餅', tiles: PIN_TILES },
+    { suit: 'z', label: '字', tiles: HONOR_TILES },
+  ];
+  for (const g of groups) {
+    const row = document.createElement('div');
+    row.className = 'wild-picker-row';
+    const pip = document.createElement('span');
+    pip.className = `suit-pip suit-${g.suit}`;
+    pip.textContent = g.label;
+    row.appendChild(pip);
+    const tilesWrap = document.createElement('div');
+    tilesWrap.className = 'wild-picker-row-tiles';
+    for (const tile of g.tiles) {
+      const btn = makeBtn(tile);
+      if (!btn) continue;
+      btn.dataset.id = tile.id;
+      tilesWrap.appendChild(btn);
+    }
+    row.appendChild(tilesWrap);
+    grid.appendChild(row);
+  }
+}
 
 // Open picker to set the game-level wild tile
 function openWildTilePicker() {
   _wildPickerKey = null;
+  _pickerMeldIndex = null;
+  _pickerShowAllTiles = false;
+  document.getElementById('wild-picker-preview').style.display = 'none';
   const grid = document.getElementById('wild-picker-grid');
   document.getElementById('wild-picker-title').textContent = 'Which tile is wild? (the flipped tile + 1)';
-  grid.innerHTML = '';
-  for (const tile of ALL_REGULAR_TILES) {
+  renderPickerSuitRows(grid, (tile) => {
     const btn = document.createElement('button');
     btn.className = `tile-btn suit-${tile.suit}${state.wildTileId === tile.id ? ' selected-palette' : ''}`;
     btn.innerHTML = `<span class="tile-face">${tile.face}</span>`;
@@ -199,14 +335,438 @@ function openWildTilePicker() {
       setWildTile(tile.id);
       closeWildPicker();
     });
-    grid.appendChild(btn);
-  }
+    return btn;
+  });
   setWildPickerActions([{
     label: 'No wild this game',
     active: !state.wildTileId,
     onClick: () => { setWildTile(null); closeWildPicker(); },
   }]);
-  document.getElementById('wild-picker').style.display = '';
+  showWildPickerOverlay();
+}
+
+// Set of tile IDs that can validly be added next to meldIndex without exceeding 4-copy limits.
+// Returns null when no filtering should apply (empty slot, or only wilds placed so far).
+function getAllowedNextTiles(meldIndex) {
+  const meld = state.melds[meldIndex];
+  const wildId = state.wildTileId;
+  const nonWilds = meld.tiles.filter(id => !wildId || id !== wildId);
+  const wildCount = meld.tiles.length - nonWilds.length;
+  if (nonWilds.length === 0) return null;
+
+  const used = getUsedCounts();
+  const isPair = isPairSlot(meldIndex);
+  const niGu = isNiGuMode();
+  const toEff = (id) => (id === 'z7' && baiStandsIn()) ? wildId : id;
+  const toActual = (id) => (baiStandsIn() && id === wildId) ? 'z7' : id;
+
+  const existingCounts = {};
+  for (const id of nonWilds) existingCounts[id] = (existingCounts[id] || 0) + 1;
+  const wildAvail = wildId ? Math.max(0, 4 - (used[wildId] || 0)) : 0;
+
+  const allowed = new Set();
+
+  const tryTarget = (targetActualTiles) => {
+    const targetCounts = {};
+    for (const id of targetActualTiles) targetCounts[id] = (targetCounts[id] || 0) + 1;
+    for (const [id, cnt] of Object.entries(existingCounts)) {
+      if ((targetCounts[id] || 0) < cnt) return;
+    }
+    const missing = [];
+    for (const [id, cnt] of Object.entries(targetCounts)) {
+      const need = cnt - (existingCounts[id] || 0);
+      for (let k = 0; k < need; k++) missing.push(id);
+    }
+    const remainingToFill = missing.length - wildCount;
+    if (remainingToFill <= 0) return;
+
+    const missingDistinct = [...new Set(missing)];
+    let coverableReal = 0;
+    const realAvail = {};
+    for (const id of missingDistinct) {
+      const need = missing.filter(x => x === id).length;
+      const avail = Math.max(0, 4 - (used[id] || 0));
+      realAvail[id] = avail;
+      coverableReal += Math.min(need, avail);
+    }
+    if (coverableReal + wildAvail < remainingToFill) return;
+
+    for (const id of missingDistinct) {
+      if (realAvail[id] > 0) allowed.add(id);
+    }
+    if (wildId && wildAvail > 0) allowed.add(wildId);
+  };
+
+  if (isPair) {
+    if (nonWilds.length === 1 && wildCount === 0) {
+      tryTarget([nonWilds[0], nonWilds[0]]);
+    }
+    return allowed;
+  }
+
+  const effIds = nonWilds.map(toEff);
+  const allSameEff = effIds.every(id => id === effIds[0]);
+
+  // 3-tile straights (number suits only, standard mode only)
+  if (!niGu && nonWilds.length <= 2 && meld.tiles.length < 3) {
+    const effTiles = effIds.map(id => TILE_BY_ID[id]);
+    const sameNumSuit = effTiles.every(t => t && t.suit !== 'z' && t.suit === effTiles[0].suit);
+    const distinctVals = [...new Set(effTiles.map(t => t.value))].sort((a, b) => a - b);
+    if (sameNumSuit && distinctVals.length === nonWilds.length) {
+      const suit = effTiles[0].suit;
+      const minV = distinctVals[0];
+      const maxV = distinctVals[distinctVals.length - 1];
+      for (let start = maxV - 2; start <= minV; start++) {
+        if (start < 1 || start + 2 > 9) continue;
+        tryTarget([
+          toActual(`${suit}${start}`),
+          toActual(`${suit}${start + 1}`),
+          toActual(`${suit}${start + 2}`),
+        ]);
+      }
+    }
+  }
+
+  // 3 of a kind (pung) & 4 of a kind (kang)
+  if (allSameEff) {
+    const a = nonWilds[0];
+    if (meld.tiles.length < 3) tryTarget([a, a, a]);
+    if (!niGu && meld.tiles.length < 4) tryTarget([a, a, a, a]);
+  }
+
+  return allowed;
+}
+
+function advanceOrClosePicker(fromMeldIndex) {
+  const next = nextEmptySlot(fromMeldIndex);
+  state.activeMeldIndex = next;
+  updatePaletteUI();
+  updateSelectionHint();
+  updateMeldDropTargets();
+  if (next !== null) {
+    openMeldTilePicker(next);
+  } else if (getTotalTilesPlaced() === 17 && state.selectedFlowers.size === 0) {
+    openFlowerPicker();
+  } else {
+    closeWildPicker();
+  }
+}
+
+function toggleFlowerById(id) {
+  if (state.selectedFlowers.has(id)) {
+    state.selectedFlowers.delete(id);
+  } else {
+    state.selectedFlowers.add(id);
+  }
+  state.conditions.flowerCount = state.selectedFlowers.size;
+  const palBtn = document.querySelector(`#palette-flower .tile-btn[data-id="${id}"]`);
+  if (palBtn) palBtn.classList.toggle('selected-palette', state.selectedFlowers.has(id));
+  updateFlowerBadge();
+  renderFlowerSlot();
+  syncFlowerSpecialRow();
+  updateLiveScore();
+}
+
+function openFlowerPicker() {
+  _wildPickerKey = null;
+  _pickerMeldIndex = null;
+  _pickerShowAllTiles = false;
+  const preview = document.getElementById('wild-picker-preview');
+  preview.style.display = 'none';
+  preview.classList.remove('is-large');
+  document.getElementById('wild-picker-title').classList.remove('is-prominent');
+  const n = state.selectedFlowers.size;
+  document.getElementById('wild-picker-title').textContent = n > 0 ? `Flowers 花 (${n} selected)` : 'Flowers 花';
+
+  const grid = document.getElementById('wild-picker-grid');
+  grid.innerHTML = '';
+  grid.classList.remove('combo-list', 'suit-rows', 'flower-grid', 'winning-grid');
+  grid.classList.add('flower-grid');
+
+  for (const tile of FLOWER_TILES) {
+    const selected = state.selectedFlowers.has(tile.id);
+    const btn = document.createElement('button');
+    btn.className = `tile-btn suit-f${selected ? ' selected-palette' : ''}`;
+    btn.innerHTML = `<span class="tile-face">${tile.face}</span>`;
+    btn.addEventListener('click', () => {
+      toggleFlowerById(tile.id);
+      openFlowerPicker();
+    });
+    grid.appendChild(btn);
+  }
+
+  setWildPickerActions([
+    {
+      label: 'No flowers',
+      active: n === 0,
+      onClick: () => {
+        for (const fid of [...state.selectedFlowers]) toggleFlowerById(fid);
+        closeWildPicker();
+      },
+    },
+    {
+      label: 'Done',
+      active: n > 0,
+      onClick: closeWildPicker,
+    },
+  ]);
+  showWildPickerOverlay();
+}
+
+// Prompt the user to choose whether a completed meld (1–5) is concealed or exposed
+function openConcealedPicker(meldIndex) {
+  _wildPickerKey = null;
+  _pickerMeldIndex = null;
+  _pickerShowAllTiles = false;
+  const meld = state.melds[meldIndex];
+
+  document.getElementById('wild-picker-title').textContent = `Meld ${meldIndex + 1} — Concealed or Exposed?`;
+
+  const preview = document.getElementById('wild-picker-preview');
+  preview.innerHTML = '';
+  preview.classList.add('is-large');
+  preview.style.display = '';
+  for (let ti = 0; ti < meld.tiles.length; ti++) {
+    const tileId = meld.tiles[ti];
+    const key = `${meldIndex}-${ti}`;
+    const isZ7 = tileId === 'z7' && baiStandsIn();
+    const isWildTile = !!state.wildTileId && tileId === state.wildTileId;
+    const wildSub = isWildTile ? wildSubAt(key) : null;
+    const displayTile = isZ7 ? TILE_BY_ID[state.wildTileId]
+      : (isWildTile && wildSub) ? TILE_BY_ID[wildSub]
+      : TILE_BY_ID[tileId];
+    const chip = document.createElement('div');
+    chip.className = `tile-chip suit-${displayTile.suit}${isWildTile || isZ7 ? ' is-wild' : ''}`;
+    chip.innerHTML = `
+      <span class="chip-face">${displayTile.face}</span>
+      <span class="chip-label">${displayTile.label}</span>
+      ${isZ7 ? '<span class="wild-badge">白</span>' : ''}
+      ${isWildTile ? '<span class="wild-badge">寶</span>' : ''}
+    `;
+    const rm = document.createElement('button');
+    rm.className = 'chip-remove';
+    rm.textContent = '×';
+    rm.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeTileAt(meldIndex, ti);
+      state.activeMeldIndex = meldIndex;
+      updateMeldType(meldIndex);
+      renderMeldSlot(meldIndex);
+      updatePaletteUI();
+      updateSelectionHint();
+      updateMeldDropTargets();
+      updateWildcardCount();
+      updateLiveScore();
+      openMeldTilePicker(meldIndex);
+    });
+    chip.appendChild(rm);
+    preview.appendChild(chip);
+  }
+
+  const grid = document.getElementById('wild-picker-grid');
+  grid.innerHTML = '';
+  grid.classList.remove('combo-list', 'suit-rows', 'flower-grid', 'winning-grid');
+
+  const row = document.createElement('div');
+  row.className = 'concealed-choice-row';
+
+  const setConcealed = (isConcealed) => {
+    state.melds[meldIndex].concealed = isConcealed;
+    const toggle = document.querySelector(`.concealed-toggle[data-meld="${meldIndex}"]`);
+    if (toggle) {
+      toggle.textContent = isConcealed ? '🙈' : '👁';
+      toggle.classList.toggle('is-concealed', isConcealed);
+    }
+    updateLiveScore();
+    advanceOrClosePicker(meldIndex);
+  };
+
+  const choices = [
+    { concealed: true,  icon: '🙈', title: 'Concealed 暗', sub: 'In hand' },
+    { concealed: false, icon: '👁', title: 'Exposed 明',   sub: 'Claimed / face up' },
+  ];
+  for (const c of choices) {
+    const btn = document.createElement('button');
+    btn.className = 'concealed-choice-btn';
+    btn.innerHTML = `
+      <span class="concealed-choice-icon">${c.icon}</span>
+      <span class="concealed-choice-title">${c.title}</span>
+      <span class="concealed-choice-sub">${c.sub}</span>
+    `;
+    btn.addEventListener('click', () => setConcealed(c.concealed));
+    row.appendChild(btn);
+  }
+  grid.appendChild(row);
+
+  setWildPickerActions([{
+    label: '✕ Clear meld',
+    active: false,
+    onClick: () => {
+      while (state.melds[meldIndex].tiles.length > 0) removeTileAt(meldIndex, 0);
+      state.activeMeldIndex = meldIndex;
+      updateMeldType(meldIndex);
+      renderMeldSlot(meldIndex);
+      updatePaletteUI();
+      updateSelectionHint();
+      updateMeldDropTargets();
+      updateWildcardCount();
+      updateLiveScore();
+      openMeldTilePicker(meldIndex);
+    },
+  }]);
+  showWildPickerOverlay();
+}
+
+// Open picker to add tiles directly into a meld or pair slot
+function openMeldTilePicker(meldIndex) {
+  _wildPickerKey = null;
+  _pickerMeldIndex = meldIndex;
+  _pickerShowAllTiles = false;
+  renderMeldTilePicker();
+  showWildPickerOverlay();
+}
+
+function renderMeldTilePicker() {
+  if (_pickerMeldIndex === null) return;
+  const mi = _pickerMeldIndex;
+  const meld = state.melds[mi];
+  const isPair = isPairSlot(mi);
+  const label = slotLabel(mi);
+  const count = meld.tiles.length;
+  const allowedSet = count > 0 ? getAllowedNextTiles(mi) : null;
+  const canFilter = allowedSet !== null && allowedSet.size > 0;
+  const isFiltering = canFilter && !_pickerShowAllTiles;
+  const isOpenPung = !isPair && !isNiGuMode() && count === 3 && maxForSlot(mi) === 4;
+
+  const titleEl = document.getElementById('wild-picker-title');
+  if (isPair) {
+    titleEl.textContent = `${label} (${count} / 2)`;
+  } else if (isOpenPung) {
+    titleEl.textContent = `${label} (3 / 3 · tap 4th for 槓 or Keep 刻)`;
+  } else {
+    titleEl.textContent = `${label} (${count} / ${count === 4 ? 4 : 3})`;
+  }
+
+  const preview = document.getElementById('wild-picker-preview');
+  preview.innerHTML = '';
+  preview.classList.remove('is-large');
+  preview.style.display = '';
+  if (count === 0) {
+    const hint = document.createElement('span');
+    hint.className = 'meld-empty-hint';
+    hint.textContent = isPair ? 'Tap 2 tiles below' : 'Tap tiles below to add';
+    preview.appendChild(hint);
+  } else {
+    for (let ti = 0; ti < count; ti++) {
+      const tileId = meld.tiles[ti];
+      const key = `${mi}-${ti}`;
+      const isZ7 = tileId === 'z7' && baiStandsIn();
+      const isWildTile = !!state.wildTileId && tileId === state.wildTileId;
+      const wildSub = isWildTile ? wildSubAt(key) : null;
+      const displayTile = isZ7 ? TILE_BY_ID[state.wildTileId]
+        : (isWildTile && wildSub) ? TILE_BY_ID[wildSub]
+        : TILE_BY_ID[tileId];
+      const chip = document.createElement('div');
+      chip.className = `tile-chip suit-${displayTile.suit}${isWildTile || isZ7 ? ' is-wild' : ''}`;
+      chip.innerHTML = `
+        <span class="chip-face">${displayTile.face}</span>
+        <span class="chip-label">${displayTile.label}</span>
+        ${isZ7 ? '<span class="wild-badge">白</span>' : ''}
+        ${isWildTile ? '<span class="wild-badge">寶</span>' : ''}
+      `;
+      const rm = document.createElement('button');
+      rm.className = 'chip-remove';
+      rm.textContent = '×';
+      rm.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeTileAt(mi, ti);
+        if (state.melds[mi].tiles.length === 0) _pickerShowAllTiles = false;
+        updateMeldType(mi);
+        renderMeldSlot(mi);
+        updatePaletteUI();
+        updateMeldDropTargets();
+        updateWildcardCount();
+        updateLiveScore();
+        renderMeldTilePicker();
+      });
+      chip.appendChild(rm);
+      preview.appendChild(chip);
+    }
+  }
+
+  const used = getUsedCounts();
+  const grid = document.getElementById('wild-picker-grid');
+
+  renderPickerSuitRows(grid, (tile) => {
+    const cnt = used[tile.id] || 0;
+    const remaining = 4 - cnt;
+    const isWild = !!state.wildTileId && tile.id === state.wildTileId;
+    const disallowed = remaining <= 0 || (isFiltering && !allowedSet.has(tile.id));
+    const btn = document.createElement('button');
+    btn.className = `tile-btn suit-${tile.suit}${isWild ? ' is-wild' : ''}${disallowed ? ' depleted' : ''}`;
+    btn.disabled = disallowed;
+    btn.innerHTML = `
+      <span class="tile-face">${tile.face}</span>
+      <span class="tile-count-badge">${cnt > 0 ? `×${remaining}` : ''}</span>
+      ${isWild ? '<span class="wild-badge">寶</span>' : ''}
+    `;
+    if (!disallowed) {
+      btn.addEventListener('click', () => {
+        // A wild stays on 寶? here, as it does from the palette: Pick wilds for
+        // me (or the player, with the 寶? button) says what it plays as
+        state.melds[mi].tiles.push(tile.id);
+        const newLen = state.melds[mi].tiles.length;
+        updateMeldType(mi);
+        renderMeldSlot(mi);
+        updatePaletteUI();
+        updateSelectionHint();
+        updateMeldDropTargets();
+        updateWildcardCount();
+        updateLiveScore();
+
+        // Check if this slot is finished
+        if (isPair && newLen >= 2) {
+          advanceOrClosePicker(mi);
+        } else if (!isPair && isNiGuMode() && newLen >= 3) {
+          advanceOrClosePicker(mi);
+        } else if (!isPair && newLen >= 4) {
+          openConcealedPicker(mi);
+        } else if (!isPair && newLen === 3) {
+          const nextAllowed = getAllowedNextTiles(mi);
+          if (isSlotFull(mi) || (nextAllowed && nextAllowed.size === 0)) {
+            openConcealedPicker(mi);
+          } else {
+            renderMeldTilePicker();
+          }
+        } else {
+          renderMeldTilePicker();
+        }
+      });
+    }
+    return btn;
+  });
+
+  const actions = [];
+  if (isOpenPung) {
+    actions.push({
+      label: 'Keep as 3 (刻) →',
+      active: true,
+      onClick: () => openConcealedPicker(mi),
+    });
+  }
+  if (canFilter) {
+    actions.push({
+      label: _pickerShowAllTiles ? 'Valid only' : 'All tiles',
+      active: false,
+      onClick: () => { _pickerShowAllTiles = !_pickerShowAllTiles; renderMeldTilePicker(); },
+    });
+  }
+  actions.push({
+    label: 'Done',
+    active: false,
+    onClick: closeWildPicker,
+  });
+  setWildPickerActions(actions);
 }
 
 // Buttons under the picker grid: [{ label, active, onClick }]
@@ -226,12 +786,14 @@ function setWildPickerActions(actions) {
 // Open picker to set what a specific wildcard substitutes for
 function openWildPicker(key) {
   _wildPickerKey = key;
+  _pickerMeldIndex = null;
+  _pickerShowAllTiles = false;
+  document.getElementById('wild-picker-preview').style.display = 'none';
   const current = state.wildcardSubs[key];
   document.getElementById('wild-picker-title').textContent = '寶 stands for…';
   const grid = document.getElementById('wild-picker-grid');
-  grid.innerHTML = '';
-  for (const tile of ALL_REGULAR_TILES) {
-    if (tile.id === 'z7' && baiStandsIn()) continue;  // a stand-in 白 is not a valid sub
+  renderPickerSuitRows(grid, (tile) => {
+    if (tile.id === 'z7' && baiStandsIn()) return null;  // a stand-in 白 is not a valid sub
     const btn = document.createElement('button');
     btn.className = `tile-btn suit-${tile.suit}${current === tile.id ? ' selected-palette' : ''}`;
     btn.innerHTML = `<span class="tile-face">${tile.face}</span>`;
@@ -239,19 +801,104 @@ function openWildPicker(key) {
       setWildSub(_wildPickerKey, tile.id);
       closeWildPicker();
     });
-    grid.appendChild(btn);
-  }
+    return btn;
+  });
   setWildPickerActions(state.prefs.autoWild ? [{
     label: 'Let the app pick',
     active: !current,
     onClick: () => { setWildSub(_wildPickerKey, null); closeWildPicker(); },
   }] : []);
-  document.getElementById('wild-picker').style.display = '';
+  showWildPickerOverlay();
 }
 
 function closeWildPicker() {
   document.getElementById('wild-picker').style.display = 'none';
+  const preview = document.getElementById('wild-picker-preview');
+  preview.style.display = 'none';
+  preview.classList.remove('is-large');
+  document.getElementById('wild-picker-title').classList.remove('is-prominent');
+  document.getElementById('wild-picker-grid').classList.remove('combo-list', 'suit-rows', 'flower-grid', 'winning-grid');
   _wildPickerKey = null;
+  _pickerMeldIndex = null;
+  _pickerShowAllTiles = false;
+  syncScrollLock();
+}
+
+// Open picker showing all melds + pair so the user can tap the winning tile (★)
+function openWinningTilePicker() {
+  _wildPickerKey = null;
+  _pickerMeldIndex = null;
+  _pickerShowAllTiles = false;
+  document.getElementById('wild-picker-preview').style.display = 'none';
+  const titleEl = document.getElementById('wild-picker-title');
+  titleEl.textContent = 'Select the winning tile (★)';
+  titleEl.classList.add('is-prominent');
+
+  const grid = document.getElementById('wild-picker-grid');
+  grid.innerHTML = '';
+  grid.classList.remove('combo-list', 'suit-rows', 'flower-grid');
+  grid.classList.add('winning-grid');
+
+  for (let mi = 0; mi < state.melds.length; mi++) {
+    const meld = state.melds[mi];
+    if (meld.tiles.length === 0) continue;
+
+    const row = document.createElement('div');
+    row.className = 'winning-meld-row';
+
+    const label = document.createElement('span');
+    label.className = 'winning-meld-label';
+    label.textContent = slotLabel(mi) + (!isPairSlot(mi) && !isNiGuMode() && !meld.concealed ? ' 👁' : '');
+
+    const tilesWrap = document.createElement('div');
+    tilesWrap.className = `winning-meld-tiles${meld.tiles.length >= 4 ? ' is-kang' : ''}`;
+
+    for (let ti = 0; ti < meld.tiles.length; ti++) {
+      const tileId = meld.tiles[ti];
+      const key = `${mi}-${ti}`;
+      const isZ7 = tileId === 'z7' && baiStandsIn();
+      const isWildTile = !!state.wildTileId && tileId === state.wildTileId;
+      let displayTile, wildSub = null;
+      if (isZ7) {
+        displayTile = TILE_BY_ID[state.wildTileId];
+      } else if (isWildTile) {
+        wildSub = wildSubAt(key);
+        displayTile = wildSub ? TILE_BY_ID[wildSub] : TILE_BY_ID[tileId];
+      } else {
+        displayTile = TILE_BY_ID[tileId];
+      }
+
+      const isCurrentWinning = state.winningTile === key;
+      const btn = document.createElement('button');
+      btn.className = `tile-btn suit-${displayTile.suit}${isWildTile || isZ7 ? ' is-wild' : ''}${isCurrentWinning ? ' selected-palette' : ''}`;
+      btn.innerHTML = `
+        <span class="tile-face">${displayTile.face}</span>
+        ${isCurrentWinning ? '<span class="win-star">★</span>' : ''}
+        ${isZ7 ? '<span class="wild-badge">白</span>' : ''}
+        ${isWildTile && wildSub ? '<span class="wild-badge">寶</span>' : ''}
+      `;
+      btn.addEventListener('click', () => {
+        _tilesAtBack = null;
+        state.winningTile = key;
+        for (let i = 0; i < state.melds.length; i++) renderMeldSlot(i);
+        updateLiveScore();
+        closeWildPicker();
+        calculateAndShow();
+      });
+      tilesWrap.appendChild(btn);
+    }
+
+    row.appendChild(label);
+    row.appendChild(tilesWrap);
+    grid.appendChild(row);
+  }
+
+  setWildPickerActions([{
+    label: 'Cancel',
+    active: false,
+    onClick: closeWildPicker,
+  }]);
+  showWildPickerOverlay();
 }
 
 // tileId null clears the wild; picking the current wild again clears it too
@@ -260,7 +907,7 @@ function setWildTile(tileId) {
   state.wildcardSubs = {};  // reset subs when wild tile changes
   state.autoSubs = {};
   renderWildTileBtn();
-  for (let i = 0; i < 6; i++) { updateMeldType(i); renderMeldSlot(i); }
+  for (let i = 0; i < state.melds.length; i++) { updateMeldType(i); renderMeldSlot(i); }
   updateWildcardCount();
   updateLiveScore();
 }
@@ -275,15 +922,35 @@ function setWildSub(key, subId) {
 }
 
 function renderWildTileBtn() {
-  const btn = document.getElementById('wild-tile-btn');
-  if (!btn) return;
+  const slot = document.getElementById('wild-tile-btn');
+  const display = document.getElementById('wild-tile-display');
+  if (!slot || !display) return;
+  display.innerHTML = '';
   if (state.wildTileId) {
     const tile = TILE_BY_ID[state.wildTileId];
-    btn.innerHTML = `<span class="tile-face" style="font-size:1.1rem">${tile.face}</span> <span style="font-size:0.75rem">${tile.label}</span>`;
-    btn.classList.add('active');
+    const chip = document.createElement('div');
+    chip.className = `tile-chip suit-${tile.suit} is-wild`;
+    chip.innerHTML = `
+      <span class="chip-face">${tile.face}</span>
+      <span class="chip-label">${tile.label}</span>
+      <span class="wild-badge">寶</span>
+    `;
+    const rm = document.createElement('button');
+    rm.className = 'chip-remove';
+    rm.textContent = '×';
+    rm.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setWildTile(null);
+    });
+    chip.appendChild(rm);
+    display.appendChild(chip);
+    slot.classList.add('active');
   } else {
-    btn.textContent = 'none';
-    btn.classList.remove('active');
+    const hint = document.createElement('span');
+    hint.className = 'meld-empty-hint';
+    hint.textContent = 'no wild';
+    display.appendChild(hint);
+    slot.classList.remove('active');
   }
 }
 
@@ -303,16 +970,17 @@ function detectMeldType(tiles) {
 
 // After tiles change, update state.melds[i].type and the badge label
 function updateMeldType(meldIndex) {
-  if (meldIndex === 5) { state.melds[5].type = 'pair'; return; }
+  if (isPairSlot(meldIndex)) { state.melds[meldIndex].type = 'pair'; return; }
   const meld = state.melds[meldIndex];
   const detected = detectMeldType(resolveWilds(meld.tiles, meldIndex));
-  meld.type = detected || 'sequence';
+  meld.type = detected || (isNiGuMode() ? 'pung' : 'sequence');
 
   const badge = document.querySelector(`.meld-type-badge[data-meld="${meldIndex}"]`);
   if (!badge) return;
   const labels = { sequence: '順', pung: '刻', kang: '槓' };
-  badge.textContent = meld.tiles.length >= 3 ? (labels[detected] || '?') : '';
-  badge.dataset.valid = (detected !== null || meld.tiles.length < 3) ? '1' : '0';
+  const valid = isNiGuMode() ? detected === 'pung' : detected !== null;
+  badge.textContent = meld.tiles.length >= 3 ? (valid ? labels[detected] : '?') : '';
+  badge.dataset.valid = (valid || meld.tiles.length < 3) ? '1' : '0';
 }
 
 // What part the winning tile w plays in one group, read as played:
@@ -362,7 +1030,7 @@ function handWaits(winMeld, w) {
 // The winning tile may be read in any concealed group holding the same tile,
 // so 12345 winning on 3 is 一獨 whichever 3 carries the ★.
 function detectWaitType() {
-  if (!winningTileExists()) return 'normal';
+  if (isNiGuMode() || !winningTileExists()) return 'normal';
   const [mi, ti] = state.winningTile.split('-').map(Number);
   const tiles = state.melds[mi].tiles;
   const resolved = resolveWilds(tiles, mi);
@@ -386,7 +1054,8 @@ function detectWaitType() {
 }
 
 function maxForSlot(meldIndex) {
-  if (meldIndex === 5) return 2;
+  if (isPairSlot(meldIndex)) return 2;
+  if (isNiGuMode()) return 3;
   // A 3-tile pung can grow to a 4-tile kang; sequences cap at 3. Read the tiles
   // as played, so a pung with a 寶 in it can still become a kang.
   const tiles = state.melds[meldIndex].tiles;
@@ -402,7 +1071,7 @@ function maxForSlot(meldIndex) {
 // a kang; any other tile is meant for the next meld.
 function slotTakesTile(meldIndex, tileId) {
   const tiles = state.melds[meldIndex].tiles;
-  if (meldIndex === 5 || tiles.length !== 3) return true;
+  if (isPairSlot(meldIndex) || isNiGuMode() || tiles.length !== 3) return true;
   const [a] = resolveWilds(tiles, meldIndex);
   if (tileId === state.wildTileId) return true;
   const played = tileId === 'z7' && baiStandsIn() ? state.wildTileId : tileId;
@@ -515,7 +1184,7 @@ function slotWildFills(mi) {
   const open = tiles.map((_, ti) => ti).filter(ti => isUnsetWild(mi, ti));
   if (!open.length) return null;
   const size = tiles.length;
-  if (mi === 5 ? size !== 2 : size < 3) return [];
+  if (isPairSlot(mi) ? size !== 2 : size < 3) return [];
   const resolved = resolveWilds(tiles, mi, false);
   const fixed = resolved.filter((_, ti) => !open.includes(ti));
   // Which wild plays which tile only matters for the starred one
@@ -880,10 +1549,11 @@ function saveDraft() {
       .map(([key, sub]) => [key.split('-')[1], sub])),
   });
   const { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu, basePoints } = state.conditions;
+  const lastIdx = state.melds.length - 1;
   writeStore(DRAFT_KEY, empty ? null : JSON.stringify({
     wildTileId: state.wildTileId,
-    melds: [0, 1, 2, 3, 4].map(slot),
-    pair: slot(5),
+    melds: Array.from({ length: lastIdx }, (_, i) => slot(i)),
+    pair: slot(lastIdx),
     winningTile: state.winningTile,
     flowers: [...state.selectedFlowers],
     conditions: { wonFrom, dealerRole, dealerStreak, winType, instantWin, flowerSpecial, niGu, basePoints },
@@ -967,7 +1637,13 @@ function renderWallHelper() {
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  window.scrollTo(0, 0);
+  const scrollTop = () => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  };
+  scrollTop();
+  requestAnimationFrame(scrollTop);
 }
 
 // ── Palette ───────────────────────────────────────────────────────────────────
@@ -1013,18 +1689,8 @@ function renderFlowerPalette() {
   }
 }
 
-function onFlowerClick(id, btn) {
-  if (state.selectedFlowers.has(id)) {
-    state.selectedFlowers.delete(id);
-    btn.classList.remove('selected-palette');
-  } else {
-    state.selectedFlowers.add(id);
-    btn.classList.add('selected-palette');
-  }
-  state.conditions.flowerCount = state.selectedFlowers.size;
-  updateFlowerBadge();
-  syncFlowerSpecialRow();
-  updateLiveScore();
+function onFlowerClick(id) {
+  toggleFlowerById(id);
 }
 
 // The flower specials need 6 or more flowers. Below that the row hides, and
@@ -1049,8 +1715,9 @@ function updateFlowerBadge() {
 
 // The next slot with no tiles, looking after `from` first and then from the top
 function nextEmptySlot(from) {
-  for (let k = 1; k <= 6; k++) {
-    const i = (from + k) % 6;
+  const n = state.melds.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (from + k) % n;
     if (state.melds[i].tiles.length === 0) return i;
   }
   return null;
@@ -1059,8 +1726,11 @@ function nextEmptySlot(from) {
 // With "Find the melds for me" and no slot picked, tiles fill the melds in
 // order, 3 to a meld, then the pair. The app sorts them once all 17 are in.
 function nextOpenSlot() {
-  for (let i = 0; i < 5; i++) if (state.melds[i].tiles.length < 3) return i;
-  return state.melds[5].tiles.length < 2 ? 5 : null;
+  for (let i = 0; i < state.melds.length; i++) {
+    const cap = isPairSlot(i) ? 2 : 3;
+    if (state.melds[i].tiles.length < cap) return i;
+  }
+  return null;
 }
 
 function onPaletteTileClick(tile) {
@@ -1123,7 +1793,7 @@ function updatePaletteUI() {
 function updateSelectionHint() {
   const hint = document.getElementById('selection-hint');
   if (state.activeMeldIndex !== null) {
-    const label = state.activeMeldIndex === 5 ? 'pair' : `meld ${state.activeMeldIndex + 1}`;
+    const label = slotLabel(state.activeMeldIndex);
     hint.textContent = `Filling ${label}: tap tiles below to add`;
     hint.classList.add('has-selection');
   } else if (state.prefs.autoMelds) {
@@ -1136,7 +1806,7 @@ function updateSelectionHint() {
 }
 
 function updateMeldDropTargets() {
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < state.melds.length; i++) {
     const slot = document.querySelector(`.meld-slot[data-meld-index="${i}"]`);
     if (!slot) continue;
     slot.classList.toggle('active-meld', state.activeMeldIndex === i);
@@ -1150,22 +1820,24 @@ function buildMeldSlots() {
   const grid = document.getElementById('melds-grid');
   grid.innerHTML = '';
 
-  for (let i = 0; i < 6; i++) {
-    const isPair = i === 5;
+  for (let i = 0; i < state.melds.length; i++) {
+    const isPair = isPairSlot(i);
+    const showConcealedToggle = !isPair && !isNiGuMode();
+    const concealed = state.melds[i].concealed;
     const slot = document.createElement('div');
     slot.className = 'meld-slot';
     slot.dataset.meldIndex = i;
 
     slot.innerHTML = `
       <div class="meld-header">
-        <span class="meld-title">${isPair ? 'Pair 對' : `Meld ${i + 1}`}</span>
+        <span class="meld-title">${slotLabel(i)}</span>
         <div class="meld-controls">
           ${isPair ? '' : `<span class="meld-type-badge" data-meld="${i}"></span>`}
-          ${isPair ? '' : `<button class="concealed-toggle is-concealed" data-meld="${i}">🙈</button>`}
+          ${showConcealedToggle ? `<button class="concealed-toggle${concealed ? ' is-concealed' : ''}" data-meld="${i}">${concealed ? '🙈' : '👁'}</button>` : ''}
         </div>
       </div>
       <div class="meld-tiles" data-meld="${i}">
-        <span class="meld-empty-hint">${isPair ? 'tap 2 tiles' : 'tap tiles to place'}</span>
+        <span class="meld-empty-hint">${isPair ? 'tap 2 tiles' : (isNiGuMode() ? 'tap 3 tiles' : 'tap tiles to place')}</span>
       </div>
     `;
 
@@ -1187,19 +1859,80 @@ function buildMeldSlots() {
 
     grid.appendChild(slot);
   }
+
+  // Flowers box at the end of the meld grid
+  const flowerSlot = document.createElement('div');
+  flowerSlot.id = 'flower-slot';
+  flowerSlot.className = 'meld-slot flower-slot';
+  flowerSlot.innerHTML = `
+    <div class="meld-header">
+      <span class="meld-title">Flowers 花</span>
+      <div class="meld-controls">
+        <span id="flower-slot-badge" class="flower-badge" style="display:none"></span>
+      </div>
+    </div>
+    <div class="meld-tiles" id="flower-slot-tiles">
+      <span class="meld-empty-hint">no flowers</span>
+    </div>
+  `;
+  flowerSlot.addEventListener('click', openFlowerPicker);
+  grid.appendChild(flowerSlot);
+  renderFlowerSlot();
+}
+
+function renderFlowerSlot() {
+  const slot = document.getElementById('flower-slot');
+  const tilesEl = document.getElementById('flower-slot-tiles');
+  const badge = document.getElementById('flower-slot-badge');
+  if (!slot || !tilesEl) return;
+
+  const n = state.selectedFlowers.size;
+  slot.classList.toggle('active', n > 0);
+  if (badge) {
+    if (n > 0) {
+      badge.textContent = `${n} 花`;
+      badge.style.display = '';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  tilesEl.innerHTML = '';
+  if (n === 0) {
+    const hint = document.createElement('span');
+    hint.className = 'meld-empty-hint';
+    hint.textContent = 'no flowers';
+    tilesEl.appendChild(hint);
+    return;
+  }
+
+  for (const tile of FLOWER_TILES) {
+    if (!state.selectedFlowers.has(tile.id)) continue;
+    const chip = document.createElement('div');
+    chip.className = 'tile-chip suit-f';
+    chip.innerHTML = `
+      <span class="chip-face">${tile.face}</span>
+      <span class="chip-label">${tile.label.replace('花', '')}</span>
+    `;
+    const rm = document.createElement('button');
+    rm.className = 'chip-remove';
+    rm.textContent = '×';
+    rm.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFlowerById(tile.id);
+    });
+    chip.appendChild(rm);
+    tilesEl.appendChild(chip);
+  }
 }
 
 function onMeldSlotClick(meldIndex) {
-  // Toggle off if tapping the already-active slot
-  if (state.activeMeldIndex === meldIndex) {
-    state.activeMeldIndex = null;
-  } else {
-    if (isSlotFull(meldIndex)) return;
-    state.activeMeldIndex = meldIndex;
-  }
+  if (isSlotFull(meldIndex)) return;
+  state.activeMeldIndex = meldIndex;
   updatePaletteUI();
   updateSelectionHint();
   updateMeldDropTargets();
+  openMeldTilePicker(meldIndex);
 }
 
 function renderMeldSlot(meldIndex) {
@@ -1211,7 +1944,7 @@ function renderMeldSlot(meldIndex) {
   if (meld.tiles.length === 0) {
     const hint = document.createElement('span');
     hint.className = 'meld-empty-hint';
-    hint.textContent = meldIndex === 5 ? 'tap 2 tiles' : 'tap tiles to place';
+    hint.textContent = isPairSlot(meldIndex) ? 'tap 2 tiles' : (isNiGuMode() ? 'tap 3 tiles' : 'tap tiles to place');
     tilesEl.appendChild(hint);
     return;
   }
@@ -1249,7 +1982,7 @@ function renderMeldSlot(meldIndex) {
     chip.addEventListener('click', (e) => {
       e.stopPropagation();
       state.winningTile = (state.winningTile === key) ? null : key;
-      for (let mi = 0; mi < 6; mi++) renderMeldSlot(mi);
+      for (let mi = 0; mi < state.melds.length; mi++) renderMeldSlot(mi);
       updateLiveScore();
     });
 
@@ -1305,14 +2038,15 @@ function dealerExtraText(rows, plain = false) {
 }
 
 function calculateAndShow() {
-  // Require winning tile
-  if (!winningTileExists()) {
-    alert('Tap a tile in your hand to mark the winning tile (★).');
-    return;
-  }
   const { errors } = checkHand();
   if (errors.length) {
     alert(errors.join('\n'));
+    return;
+  }
+  // Ask for the winning tile when there is none, or when the tiles changed after Back
+  const tilesChanged = _tilesAtBack !== null && _tilesAtBack !== tilesSignature();
+  if (!winningTileExists() || tilesChanged) {
+    openWinningTilePicker();
     return;
   }
 
@@ -1456,6 +2190,9 @@ const HAND_CONDITION_DEFAULTS = {
 // subs maps a tile's position in its meld to what that wild plays as. Anything
 // the hand leaves out goes back to its default, never to what the last hand had.
 function loadHand(hand) {
+  closeWildPicker();
+  _tilesAtBack = null;
+  _layoutBeforeNiGu = null;
   state.activeMeldIndex = null;
   state.wildTileId = hand.wildTileId || null;
   state.wildcardSubs = {};
@@ -1467,18 +2204,34 @@ function loadHand(hand) {
     { basePoints: deviceBasePoints() }, hand.conditions || {});
   setBasePoints(state.conditions.basePoints);
 
-  state.melds = [0, 1, 2, 3, 4, 5].map(i => {
-    const src = i < 5 ? hand.melds?.[i] : hand.pair;
-    for (const [ti, sub] of Object.entries(src?.subs || {})) state.wildcardSubs[`${i}-${ti}`] = sub;
-    return {
-      tiles: src ? [...src.tiles] : [],
-      type: i === 5 ? 'pair' : 'sequence',  // set from the tiles by updateMeldType below
-      concealed: src ? src.concealed !== false : true,
-    };
-  });
+  const niGu = !!state.conditions.niGu;
+  const savedSlots = (hand.melds || []).length;
+  if (niGu && savedSlots === 7) {
+    // Draft saved in 8-slot niGu layout (1 pung + 7 pairs)
+    state.melds = [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
+      const src = i < 7 ? hand.melds?.[i] : hand.pair;
+      for (const [ti, sub] of Object.entries(src?.subs || {})) state.wildcardSubs[`${i}-${ti}`] = sub;
+      return {
+        tiles: src ? [...src.tiles] : [],
+        type: i === 0 ? 'pung' : 'pair',
+        concealed: true,
+      };
+    });
+  } else {
+    state.melds = [0, 1, 2, 3, 4, 5].map(i => {
+      const src = i < 5 ? hand.melds?.[i] : hand.pair;
+      for (const [ti, sub] of Object.entries(src?.subs || {})) state.wildcardSubs[`${i}-${ti}`] = sub;
+      return {
+        tiles: src ? [...src.tiles] : [],
+        type: i === 5 ? 'pair' : 'sequence',  // set from the tiles by updateMeldType below
+        concealed: src ? src.concealed !== false : true,
+      };
+    });
+    if (niGu) repackMeldsForMode(true);
+  }
 
   buildMeldSlots();
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < state.melds.length; i++) {
     updateMeldType(i);
     renderMeldSlot(i);
     const toggle = document.querySelector(`.concealed-toggle[data-meld="${i}"]`);
@@ -1505,6 +2258,7 @@ function loadHand(hand) {
     if (btn) btn.classList.add('selected-palette');
   });
   updateFlowerBadge();
+  renderFlowerSlot();
   syncFlowerSpecialRow();
 
   updatePaletteUI();
@@ -1525,11 +2279,13 @@ function selectValues(id) {
 function openPasteSheet() {
   document.getElementById('paste-errors').style.display = 'none';
   document.getElementById('paste-sheet').style.display = '';
+  syncScrollLock();
   document.getElementById('paste-text').focus();
 }
 
 function closePasteSheet() {
   document.getElementById('paste-sheet').style.display = 'none';
+  syncScrollLock();
 }
 
 function loadPastedHand() {
@@ -1619,17 +2375,14 @@ function renderResultsPreview() {
     return section;
   }
 
-  // Separate exposed and concealed melds (indices 0–4)
+  // Separate exposed and concealed melds
   const exposedMelds = [];
   const concealedMelds = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < state.melds.length; i++) {
     const meld = state.melds[i];
     if (meld.tiles.length === 0) continue;
-    (meld.concealed ? concealedMelds : exposedMelds).push({ meldIndex: i, meld });
-  }
-  // Pair always in concealed section
-  if (state.melds[5].tiles.length > 0) {
-    concealedMelds.push({ meldIndex: 5, meld: state.melds[5] });
+    const isConcealed = isPairSlot(i) || isNiGuMode() || meld.concealed;
+    (isConcealed ? concealedMelds : exposedMelds).push({ meldIndex: i, meld });
   }
 
   const expSec = makeSection('明 Exposed', exposedMelds);
@@ -1683,16 +2436,34 @@ function handToText() {
   const lines = [`Zi Muo ${APP_VERSION} (${RULESET_LABELS[state.ruleSet] || state.ruleSet})`];
   lines.push(`wild: ${state.wildTileId || 'none'}`);
 
-  for (let i = 0; i < 6; i++) {
-    const m = state.melds[i];
-    if (m.tiles.length === 0) continue;
-    const resolved = resolveWilds(m.tiles, i);
-    const tiles = m.tiles.map((id, ti) =>
-      (i === wtMi && ti === wtTi ? '*' : '') + (isWild(id) ? `${id}>${resolved[ti]}` : id)
-    ).join(' ');
-    const head = i === 5 ? 'pair  '
-      : `${i + 1} ${m.concealed ? 'concealed' : 'exposed'} ${detectMeldType(resolved) || '?'}  `;
-    lines.push(`${head}${tiles}`);
+  if (isNiGuMode()) {
+    // Pack into 5×3 + pair lines so Paste reads it back cleanly
+    const tokens = [];
+    for (let i = 0; i < state.melds.length; i++) {
+      const m = state.melds[i];
+      const resolved = resolveWilds(m.tiles, i);
+      m.tiles.forEach((id, ti) => {
+        tokens.push((i === wtMi && ti === wtTi ? '*' : '') + (isWild(id) ? `${id}>${resolved[ti]}` : id));
+      });
+    }
+    for (let g = 0; g < 5; g++) {
+      const chunk = tokens.slice(g * 3, g * 3 + 3);
+      if (chunk.length) lines.push(`${g + 1} concealed ?  ${chunk.join(' ')}`);
+    }
+    const pairChunk = tokens.slice(15);
+    if (pairChunk.length) lines.push(`pair  ${pairChunk.join(' ')}`);
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const m = state.melds[i];
+      if (m.tiles.length === 0) continue;
+      const resolved = resolveWilds(m.tiles, i);
+      const tiles = m.tiles.map((id, ti) =>
+        (i === wtMi && ti === wtTi ? '*' : '') + (isWild(id) ? `${id}>${resolved[ti]}` : id)
+      ).join(' ');
+      const head = i === 5 ? 'pair  '
+        : `${i + 1} ${m.concealed ? 'concealed' : 'exposed'} ${detectMeldType(resolved) || '?'}  `;
+      lines.push(`${head}${tiles}`);
+    }
   }
 
   const flowers = [...state.selectedFlowers];
@@ -1772,18 +2543,19 @@ function renderDealerUI() {
 
 function buildLiveHand() {
   const c = state.conditions;
-  const filledMelds = state.melds.slice(0, 5).filter(m => m.tiles.length > 0);
+  const lastIdx = state.melds.length - 1;
+  const filledMelds = state.melds.slice(0, lastIdx).filter(m => m.tiles.length > 0);
   const menQing    = filledMelds.length > 0 && filledMelds.every(m => m.concealed);
   const allExposed = filledMelds.length > 0 && filledMelds.every(m => !m.concealed);
   const allFrontType = allExposed
     ? (c.wonFrom === 'self' ? 'ban_qiu' : 'quan_qiu') : 'none';
   const winMeld = winningTileExists() ? Number(state.winningTile.split('-')[0]) : null;
   return {
-    melds: state.melds.slice(0, 5).map((m, i) => {
+    melds: state.melds.slice(0, lastIdx).map((m, i) => {
       const tiles = resolveWilds(m.tiles, i);
       return { tiles, type: detectMeldType(tiles) || 'sequence', concealed: m.concealed, won: i === winMeld };
     }),
-    pair: resolveWilds(state.melds[5].tiles, 5),
+    pair: resolveWilds(state.melds[lastIdx].tiles, lastIdx),
     flowers: [],
     conditions: { ...c, menQing, allFrontType, dealerBonus: dealerBonus(c), hasWildTile: !!state.wildTileId, moBao: detectMoBao(), baoGuiWei: detectBaoGuiWei(), waitType: detectWaitType() }
   };
@@ -1802,7 +2574,7 @@ function handSignature() {
 
 // Draw every slot again after the app moved tiles or changed its wild picks
 function refreshAllSlots() {
-  for (let i = 0; i < 6; i++) { updateMeldType(i); renderMeldSlot(i); }
+  for (let i = 0; i < state.melds.length; i++) { updateMeldType(i); renderMeldSlot(i); }
   updatePaletteUI();
   updateMeldDropTargets();
 }
@@ -1901,14 +2673,36 @@ function bindEvents() {
   });
 
   document.getElementById('wild-tile-btn').addEventListener('click', openWildTilePicker);
+  // The wild box is a div acting as a button, so Enter and Space open it too.
+  // The × inside it is a real button and handles its own keys.
+  document.getElementById('wild-tile-btn').addEventListener('keydown', (e) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    openWildTilePicker();
+  });
 
   // Wild picker: close on backdrop click
   document.getElementById('wild-picker').addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeWildPicker();
   });
 
+  // Close open overlays on Escape key
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('wild-picker').style.display !== 'none') closeWildPicker();
+    if (document.getElementById('paste-sheet').style.display !== 'none') closePasteSheet();
+    const installSheet = document.getElementById('install-sheet');
+    if (installSheet && installSheet.style.display !== 'none') {
+      installSheet.style.display = 'none';
+      syncScrollLock();
+    }
+  });
+
   // Results screen
-  document.getElementById('back-btn').addEventListener('click', () => showScreen('screen-main'));
+  document.getElementById('back-btn').addEventListener('click', () => {
+    _tilesAtBack = tilesSignature();
+    showScreen('screen-main');
+  });
   document.getElementById('copy-text-btn').addEventListener('click', copyHandText);
   document.getElementById('restart-btn').addEventListener('click', () => {
     clearAll();
@@ -1971,7 +2765,17 @@ function bindEvents() {
     updateLiveScore();
   });
   document.getElementById('cond-ni-gu').addEventListener('change', (e) => {
+    if (e.target.checked && state.melds.some(m => m.tiles.length === 4)) {
+      alert('尼故尼故 cannot have a kang (4 of a kind). Remove the 4th tile first.');
+      e.target.checked = false;
+      return;
+    }
     state.conditions.niGu = e.target.checked;
+    repackMeldsForMode(state.conditions.niGu);
+    buildMeldSlots();
+    refreshAllSlots();
+    updateSelectionHint();
+    updateWildcardCount();
     updateLiveScore();
   });
   document.getElementById('pref-auto-wild').addEventListener('change', (e) => setPref('autoWild', e.target.checked));

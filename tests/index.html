@@ -80,12 +80,19 @@ function runCase(w, c) {
     if (cmd === 'slot') w.onMeldSlotClick(a === 'pair' ? 5 : Number(a) - 1);
     else if (cmd === 'x') { w.removeTileAt(Number(a) - 1, Number(b) - 1); w.updateLiveScore(); }
     else if (cmd === 'star') { state.winningTile = `${Number(a) - 1}-${Number(b) - 1}`; w.updateLiveScore(); }
+    else if (cmd === 'pick') w.document.querySelector(`#wild-picker-grid .tile-btn[data-id="${a}"]`).click();
+    else if (cmd === 'concealed' || cmd === 'exposed') w.document.querySelectorAll('.concealed-choice-btn')[cmd === 'concealed' ? 0 : 1].click();
+    else if (cmd === 'nigu') {
+      const box = w.document.getElementById('cond-ni-gu');
+      box.checked = a === 'on';
+      box.dispatchEvent(new w.Event('change'));
+    }
     else w.onPaletteTileClick(app('TILE_BY_ID')[cmd]);
   }
 
   if (c.melds) {
     const got = slotsText(app);
-    const want = [...c.melds, '', '', '', '', '', ''].slice(0, 6);
+    const want = [...c.melds, ...got.map(() => '')].slice(0, got.length);
     if (!sameList(got, want)) problems.push(`slots: got [${got.join(' | ')}], want [${want.join(' | ')}]`);
   }
   if (c.active !== undefined) {

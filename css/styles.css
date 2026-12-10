@@ -15,7 +15,8 @@
   --bg:          #0f4f2b;
   --surface:     #ffffff;
   --radius:      8px;
-  --font-tile:   'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;
+  --font-tile:   'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', 'DejaVu Sans', 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;
+  --font-emoji:  'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 }
 
 html, body {
@@ -23,17 +24,28 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 16px;
+  font-size: 20px;  /* 25% larger on mobile */
   overflow-x: hidden;
+}
+body.modal-open {
+  overflow: hidden;
+}
+@media (max-width: 699px) {
+  .ruleset-bar { flex-wrap: wrap; }
+  .meld-slot .tile-chip { width: 48px; }
+  .meld-tiles { min-height: 66px; }
+  .streak-btn { width: 32px; height: 32px; }
+  .streak-value { width: 46px; }
 }
 @media (min-width: 700px) {
   html, body { font-size: 19px; }
   .screen { max-width: 720px; }
   .step-footer { max-width: 720px; }
   .wild-picker-panel { max-width: 720px; }
-  .tile-btn { width: 40px; height: 52px; }
-  .palette-section .palette-row .tile-grid { grid-template-columns: repeat(9, minmax(0, 40px)); }  /* beats the 37px rule below */
-  .tile-chip { width: 44px; height: 57px; }
+  .tile-btn { width: 44px; }
+  .palette-section .palette-row .tile-grid { grid-template-columns: repeat(9, 44px); }
+  .palette-section .palette-row .tile-grid .tile-btn { width: 44px; }
+  .tile-chip { width: 44px; }
   .tile-chip .chip-remove { width: 28px; height: 28px; top: -10px; right: -10px; font-size: 1rem; }
   .suit-pip { width: 22px; }
   .meld-tiles { min-height: 58px; }
@@ -105,7 +117,6 @@ header h1 {
   gap: 5px;
   transition: opacity 0.15s;
 }
-.palette-section.no-active-meld { opacity: 0.55; }
 .palette-row {
   display: flex;
   align-items: center;
@@ -131,19 +142,34 @@ header h1 {
   gap: 3px;
   flex: 1;
 }
-/* The palette keeps a suit's 9 tiles on one row: each column is up to 37px
-   and shrinks on narrow phones (375px wide needs 357px at full size) */
+/* Bottom palette tiles match the meld box tile size */
 .palette-section .tile-grid {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 37px));
+  grid-template-columns: repeat(9, 44px);
 }
-.palette-section .tile-grid .tile-btn { width: auto; }
+.palette-section .tile-grid .tile-btn { width: 44px; }
+@media (max-width: 699px) {
+  .palette-section .palette-row { align-items: flex-start; }
+  .palette-section .palette-row .suit-pip { padding-top: 12px; }
+  .palette-section .tile-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .palette-section .tile-grid .tile-btn {
+    width: 48px;
+  }
+}
 
 /* ── Compact Tile Button ──────────────────────────────────── */
+/* Unified tile proportion system: every tile locks 37:48 ratio and scales its
+   center graphic and badges strictly proportionally to its own width (cqw). */
 .tile-btn {
   position: relative;
-  width: 37px;
-  height: 48px;
+  width: 44px;
+  height: auto;
+  aspect-ratio: 37 / 48;
+  container-type: inline-size;
   background: var(--tile-bg);
   border: 1.5px solid var(--tile-border);
   border-bottom: 3px solid var(--tile-shadow);
@@ -157,9 +183,15 @@ header h1 {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   flex-shrink: 0;
+  overflow: hidden;
 }
 .tile-btn:active { transform: translateY(2px); border-bottom-width: 1px; }
 .tile-btn.depleted { opacity: 0.25; pointer-events: none; }
+.tile-btn.is-wild {
+  border-color: var(--gold);
+  border-bottom-color: #a07010;
+  background: #fff9e0;
+}
 .tile-btn.selected-palette {
   border-color: var(--gold);
   border-bottom-color: #a07010;
@@ -169,18 +201,26 @@ header h1 {
 }
 
 .tile-face {
-  font-size: 1.4rem;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -38%);
+  font-size: 112cqw;
   line-height: 1;
+  display: block;
   font-family: var(--font-tile);
+  pointer-events: none;
 }
 .tile-count-badge {
   position: absolute;
-  top: 1px;
-  right: 2px;
-  font-size: 0.62rem;
+  top: 3cqw;
+  right: 5cqw;
+  z-index: 1;
+  font-size: 30cqw;
   color: var(--green-mid);
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1;
+  text-shadow: 0 0 3px var(--tile-bg), 0 0 3px var(--tile-bg);
 }
 
 /* Suit colour coding */
@@ -188,7 +228,7 @@ header h1 {
 .tile-btn.suit-m .tile-face { color: #7b1010; }
 .tile-btn.suit-p .tile-face { color: #0a3d6b; }
 .tile-btn.suit-z .tile-face { color: #4a2080; }
-.tile-btn.suit-f .tile-face { color: #7b6000; }
+.tile-btn.suit-f .tile-face { color: #7b6000; font-family: var(--font-emoji); font-size: 60cqw; line-height: 1; transform: translate(-50%, -50%); }
 
 /* Flower badge next to flower row */
 .flower-badge {
@@ -241,6 +281,14 @@ header h1 {
 .meld-slot.slot-full {
   border-style: solid;
   border-color: rgba(255,255,255,0.15);
+}
+.meld-slot.flower-slot {
+  grid-column: 1 / -1;
+}
+.meld-slot.flower-slot.active {
+  border-style: solid;
+  border-color: var(--gold);
+  background: rgba(212,168,51,0.12);
 }
 
 .meld-header {
@@ -306,8 +354,10 @@ header h1 {
 /* ── Tile Chip (in melds) ─────────────────────────────────── */
 .tile-chip {
   position: relative;
-  width: 41px;
-  height: 54px;
+  width: 44px;
+  height: auto;
+  aspect-ratio: 37 / 48;
+  container-type: inline-size;
   background: var(--tile-bg);
   border: 1.5px solid var(--tile-border);
   border-bottom: 3px solid var(--tile-shadow);
@@ -319,8 +369,19 @@ header h1 {
   font-family: var(--font-tile);
   flex-shrink: 0;
 }
-.tile-chip .chip-face { font-size: 1.35rem; line-height: 1; }
-.tile-chip .chip-label { font-size: 0.55rem; color: var(--text-light); line-height: 1; }
+.tile-chip .chip-face {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -38%);
+  font-size: 112cqw;
+  line-height: 1;
+  display: block;
+  pointer-events: none;
+}
+.tile-chip .chip-label {
+  display: none;
+}
 /* 26px so it is easy to hit; it sits over the corner of the next tile, so it
    draws above it */
 .tile-chip .chip-remove {
@@ -344,7 +405,7 @@ header h1 {
 .tile-chip.suit-m .chip-face { color: #7b1010; }
 .tile-chip.suit-p .chip-face { color: #0a3d6b; }
 .tile-chip.suit-z .chip-face { color: #4a2080; }
-.tile-chip.suit-f .chip-face { color: #7b6000; }
+.tile-chip.suit-f .chip-face { color: #7b6000; font-family: var(--font-emoji); font-size: 60cqw; line-height: 1; transform: translate(-50%, -50%); }
 
 /* Wildcard tile */
 .tile-chip.is-wild {
@@ -380,8 +441,10 @@ header h1 {
 }
 .wild-badge {
   position: absolute;
-  bottom: 1px; right: 2px;
-  font-size: 0.55rem;
+  bottom: 3cqw;
+  right: 5cqw;
+  z-index: 1;
+  font-size: 24cqw;
   color: var(--gold);
   font-weight: 700;
   line-height: 1;
@@ -543,30 +606,24 @@ header h1 {
 
 /* ── Wild Tile Bar ────────────────────────────────────────── */
 .wild-tile-bar {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
   gap: 8px;
-  padding: 8px 10px;
-  margin: 0 10px 8px;
+  padding: 0 10px;
+  margin: 8px 0;
 }
-.wild-tile-btn {
-  padding: 5px 14px;
-  border-radius: 6px;
-  border: 1.5px solid rgba(255,255,255,0.2);
-  background: rgba(255,255,255,0.08);
-  color: rgba(255,255,255,0.7);
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  -webkit-tap-highlight-color: transparent;
+.wild-tile-slot {
+  width: 100%;
 }
-.wild-tile-btn.active {
-  background: rgba(212,168,51,0.15);
+.wild-tile-slot.active {
+  border-style: solid;
   border-color: var(--gold);
-  color: #fff;
+  background: rgba(212,168,51,0.12);
+}
+.wild-tile-bar .paste-btn {
+  justify-self: end;
+  align-self: center;
 }
 
 /* ── Win Conditions (collapsible) ────────────────────────── */
@@ -736,18 +793,47 @@ header h1 {
   width: 100%;
   max-width: 640px;
   border-radius: 16px 16px 0 0;
-  padding: 16px 14px 36px;
+  padding: 16px 12px calc(24px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 72vh;
+  max-height: 85vh;
+  max-height: 85dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .wild-picker-title {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: rgba(255,255,255,0.8);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: rgba(255,255,255,0.92);
   text-align: center;
+  line-height: 1.25;
+}
+.wild-picker-title.is-prominent {
+  font-size: 1.25rem;
+  color: var(--gold-light);
+  padding: 2px 0;
+}
+.wild-picker-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 112px;
+  padding: 12px 10px;
+  background: rgba(0,0,0,0.22);
+  border-radius: var(--radius);
+}
+.wild-picker-preview .tile-chip {
+  width: 74px;
+}
+.wild-picker-preview .tile-chip .chip-remove {
+  width: 30px;
+  height: 30px;
+  top: -10px;
+  right: -10px;
+  font-size: 1.1rem;
 }
 .wild-picker-grid {
   display: flex;
@@ -755,20 +841,248 @@ header h1 {
   gap: 4px;
   justify-content: center;
 }
+.wild-picker-grid.suit-rows {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.wild-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+}
+.wild-picker-row-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wild-picker-row-tiles .tile-btn {
+  width: 44px;
+}
+/* Mobile: 5 + 4 rows per suit with generous spacing; center graphic scales via cqw */
+@media (max-width: 699px) {
+  .wild-picker-panel {
+    max-height: 92vh;
+    max-height: 92dvh;
+    padding: 14px 22px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+  .wild-picker-grid.suit-rows {
+    gap: 12px;
+    width: 100%;
+    align-items: stretch;
+  }
+  .wild-picker-row {
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+  }
+  .wild-picker-row .suit-pip {
+    width: 18px;
+    padding-top: 12px;
+    font-size: 0.9rem;
+  }
+  .wild-picker-row-tiles {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
+    flex: 1;
+  }
+  .wild-picker-row-tiles .tile-btn {
+    width: 100%;
+  }
+}
+.wild-picker-grid.combo-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.wild-picker-grid.flower-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 62px));
+  justify-content: center;
+  gap: 10px;
+}
+.wild-picker-grid.flower-grid .tile-btn {
+  width: 100%;
+}
+.combo-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  border: 1.5px solid rgba(255,255,255,0.22);
+  background: rgba(255,255,255,0.08);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.combo-btn:active {
+  transform: scale(0.99);
+  background: rgba(255,255,255,0.14);
+}
+.combo-btn.depleted {
+  opacity: 0.28;
+  pointer-events: none;
+}
+.combo-btn.combo-wild-btn {
+  border-color: var(--gold);
+  background: rgba(212,168,51,0.14);
+}
+.combo-tiles {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.combo-tile {
+  position: relative;
+  width: 37px;
+  height: 48px;
+  background: var(--tile-bg);
+  border: 1.5px solid var(--tile-border);
+  border-bottom: 3px solid var(--tile-shadow);
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-tile);
+  flex-shrink: 0;
+}
+.combo-tile .tile-face { font-size: 1.4rem; }
+.combo-tile.is-wild { border-color: var(--gold); }
+.combo-tile.suit-b .tile-face { color: #155724; }
+.combo-tile.suit-m .tile-face { color: #7b1010; }
+.combo-tile.suit-p .tile-face { color: #0a3d6b; }
+.combo-tile.suit-z .tile-face { color: #4a2080; }
+.combo-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: rgba(255,255,255,0.88);
+  text-align: right;
+  line-height: 1.2;
+}
+.combo-wild-btn .combo-label {
+  color: var(--gold-light);
+}
+.wild-picker-grid.winning-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.winning-meld-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 6px;
+  border-radius: var(--radius);
+  border: 1.5px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.06);
+}
+.winning-meld-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(255,255,255,0.72);
+  white-space: nowrap;
+}
+.winning-meld-tiles {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.winning-meld-tiles .tile-btn {
+  width: 44px;
+}
+.winning-meld-tiles.is-kang {
+  gap: 3px;
+}
+@media (max-width: 699px) {
+  .winning-meld-tiles .tile-btn {
+    width: 42px;
+  }
+  .winning-meld-tiles.is-kang .tile-btn {
+    width: 34px;
+  }
+}
+.winning-meld-tiles .tile-btn.is-wild {
+  border-color: var(--gold);
+}
+.concealed-choice-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+.concealed-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 86px;
+  padding: 16px 12px;
+  border-radius: var(--radius);
+  border: 1.5px solid rgba(255,255,255,0.28);
+  background: rgba(255,255,255,0.08);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.concealed-choice-btn:active {
+  transform: scale(0.98);
+  background: rgba(255,255,255,0.16);
+}
+.concealed-choice-btn.is-selected {
+  border-color: var(--gold);
+  background: rgba(212,168,51,0.16);
+}
+.concealed-choice-icon {
+  font-size: 1.55rem;
+  line-height: 1;
+}
+.concealed-choice-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.concealed-choice-sub {
+  font-size: 0.75rem;
+  color: rgba(255,255,255,0.68);
+}
 .wild-picker-actions {
   display: flex;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
+  padding-top: 2px;
 }
 .wild-picker-action {
-  padding: 8px 16px;
-  border-radius: 18px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 22px;
   border: 1.5px solid rgba(255,255,255,0.35);
   background: rgba(255,255,255,0.08);
   color: #fff;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 .wild-picker-action.active {
   border-color: var(--gold);
