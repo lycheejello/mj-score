@@ -6,14 +6,18 @@
 //   name     what the case checks
 //   hand     hand text, as 📋 Paste reads it
 //   steps    taps instead of (or after) a hand: "slot 2" or "slot pair" picks a
-//            slot, a tile id taps it in the palette, "x 1 2" removes meld 1's
-//            2nd tile, "star 1 3" stars meld 1's 3rd tile
+//            slot (which opens its pop-up), a tile id taps it in the palette,
+//            "pick m5" taps it in the pop-up, "concealed" or "exposed" answers
+//            the pop-up's question, "x 1 2" removes meld 1's 2nd tile,
+//            "star 1 3" stars meld 1's 3rd tile, "nigu on" or "nigu off" ticks
+//            尼故尼故 under Special Wins
 //   prefs    options this case turns on: { autoWild, autoMelds }
 //   total    what each payer pays
 //   rules    every rule that pays, as "id fan"; any other rule paying fails
 //   has      rules that must pay, when the rest don't matter (lacks: must not)
 //   errors   Calculate must refuse with these messages (any part of each)
-//   melds    the six slots afterwards, tiles as written in the slot ('' empty)
+//   melds    the slots afterwards (six, or eight with 尼故尼故), tiles as
+//            written in the slot ('' empty)
 //   active   the picked slot afterwards (1 to 6, or null)
 //   winning  the starred tile afterwards, e.g. 'm3 in slot 1'
 //   subs     every wild pick afterwards, as 'meld-tile>tile' (the pair is 6)
@@ -688,6 +692,46 @@ pair  p5 *p5`,
       'du_du 2',
       'yi_bao 1',
     ],
+  },
+
+  // ── The pop-up picker (PR 3) ──
+  {
+    name: 'Pop-up: a meld entered there leaves its 寶 to Pick wilds (v39)',
+    prefs: { autoWild: true },
+    hand: `
+wild: p9
+1  m1 m2 m3
+2  m7 m8 m9
+3  z2 z2 z2
+4  b4 b5 b6
+pair  p5 *p5`,
+    steps: ['slot 5', 'pick m5', 'pick m6', 'pick p9', 'concealed'],
+    subs: ['5-3>m4'],
+    total: 21,
+    rules: [
+      'base 5',
+      'pair_258 1',
+      'flower_none 1',
+      'yi_tiao_long 10',
+      'zi_pung 1',
+      'du_du 2',
+      'yi_bao 1',
+    ],
+  },
+  {
+    name: '尼故尼故 ticked on and off again keeps an exposed meld exposed (v39)',
+    hand: `
+1 exposed  z1 z1 z1
+2  m2 m3 m4
+3  p4 p5 p6
+4  b6 b7 b8
+5  m6 m7 *m8
+pair  p9 p9
+won: self-draw`,
+    steps: ['nigu on', 'nigu off'],
+    melds: ['z1 z1 z1', 'm2 m3 m4', 'p4 p5 p6', 'b6 b7 b8', 'm6 m7 m8', 'p9 p9'],
+    has: ['zi_mo'],
+    lacks: ['men_qing_zi_mo'],
   },
 
   // ── Find the melds for me (F3) ──

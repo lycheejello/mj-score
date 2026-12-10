@@ -105,6 +105,11 @@ function makeEmptySlots(niGu) {
   ];
 }
 
+// The standard layout as it was when 尼故尼故 was turned on. Turning it off again
+// with the same tiles puts that layout back, exposed melds and all, instead of
+// packing the tiles 3 to a meld with every meld concealed.
+let _layoutBeforeNiGu = null;
+
 // Repack placed tiles when switching between standard (5 melds + 1 pair) and 尼故尼故 (1 pung + 7 pairs)
 function repackMeldsForMode(niGu) {
   const flat = [];
@@ -117,6 +122,14 @@ function repackMeldsForMode(niGu) {
         win: state.winningTile === key,
       });
     });
+  }
+  const flatKey = JSON.stringify(flat);
+  const saved = _layoutBeforeNiGu;
+  _layoutBeforeNiGu = niGu ? { flatKey, snap: snapshotHand() } : null;
+  if (!niGu && saved && saved.flatKey === flatKey) {
+    restoreHand(saved.snap);
+    state.activeMeldIndex = null;
+    return;
   }
   const caps = niGu ? [3, 2, 2, 2, 2, 2, 2, 2] : [3, 3, 3, 3, 3, 2];
   const slots = makeEmptySlots(niGu);
@@ -255,7 +268,14 @@ function updateWildcardCount() {
 let _wildPickerKey = null;
 let _pickerMeldIndex = null;
 let _pickerShowAllTiles = false;
-let _reselectWinningTile = false;
+// The tiles when the player went Back from the results. If they change before
+// the next Calculate, the ★ is asked for again; a condition change alone (自摸,
+// dealer, win type) goes straight to the results.
+let _tilesAtBack = null;
+
+function tilesSignature() {
+  return JSON.stringify([state.wildTileId, state.melds.map(m => m.tiles)]);
+}
 
 function syncScrollLock() {
   const open = [...document.querySelectorAll('.wild-picker-overlay')]
@@ -290,7 +310,9 @@ function renderPickerSuitRows(grid, makeBtn) {
     tilesWrap.className = 'wild-picker-row-tiles';
     for (const tile of g.tiles) {
       const btn = makeBtn(tile);
-      if (btn) tilesWrap.appendChild(btn);
+      if (!btn) continue;
+      btn.dataset.id = tile.id;
+      tilesWrap.appendChild(btn);
     }
     row.appendChild(tilesWrap);
     grid.appendChild(row);
@@ -413,15 +435,6 @@ function getAllowedNextTiles(meldIndex) {
   }
 
   return allowed;
-}
-
-// Auto-populate wildcardSubs for any unset wild tiles in a completed meld/pair
-function autoPopulateWildSubsForSlot(meldIndex) {
-  if (!state.wildTileId) return;
-  const fills = slotWildFills(meldIndex);
-  if (fills && fills.length > 0) {
-    Object.assign(state.wildcardSubs, fills[0]);
-  }
 }
 
 function advanceOrClosePicker(fromMeldIndex) {
@@ -699,11 +712,10 @@ function renderMeldTilePicker() {
     `;
     if (!disallowed) {
       btn.addEventListener('click', () => {
+        // A wild stays on 寶? here, as it does from the palette: Pick wilds for
+        // me (or the player, with the 寶? button) says what it plays as
         state.melds[mi].tiles.push(tile.id);
         const newLen = state.melds[mi].tiles.length;
-        if ((isPair && newLen === 2) || (!isPair && newLen >= 3)) {
-          autoPopulateWildSubsForSlot(mi);
-        }
         updateMeldType(mi);
         renderMeldSlot(mi);
         updatePaletteUI();
@@ -866,7 +878,7 @@ function openWinningTilePicker() {
         ${isWildTile && wildSub ? '<span class="wild-badge">寶</span>' : ''}
       `;
       btn.addEventListener('click', () => {
-        _reselectWinningTile = false;
+        _tilesAtBack = null;
         state.winningTile = key;
         for (let i = 0; i < state.melds.length; i++) renderMeldSlot(i);
         updateLiveScore();
@@ -1172,7 +1184,7 @@ function slotWildFills(mi) {
   const open = tiles.map((_, ti) => ti).filter(ti => isUnsetWild(mi, ti));
   if (!open.length) return null;
   const size = tiles.length;
-  if (mi === 5 ? size !== 2 : size < 3) return [];
+  if (isPairSlot(mi) ? size !== 2 : size < 3) return [];
   const resolved = resolveWilds(tiles, mi, false);
   const fixed = resolved.filter((_, ti) => !open.includes(ti));
   // Which wild plays which tile only matters for the starred one
@@ -1811,6 +1823,7 @@ function buildMeldSlots() {
   for (let i = 0; i < state.melds.length; i++) {
     const isPair = isPairSlot(i);
     const showConcealedToggle = !isPair && !isNiGuMode();
+    const concealed = state.melds[i].concealed;
     const slot = document.createElement('div');
     slot.className = 'meld-slot';
     slot.dataset.meldIndex = i;
@@ -1820,7 +1833,7 @@ function buildMeldSlots() {
         <span class="meld-title">${slotLabel(i)}</span>
         <div class="meld-controls">
           ${isPair ? '' : `<span class="meld-type-badge" data-meld="${i}"></span>`}
-          ${showConcealedToggle ? `<button class="concealed-toggle is-concealed" data-meld="${i}">🙈</button>` : ''}
+          ${showConcealedToggle ? `<button class="concealed-toggle${concealed ? ' is-concealed' : ''}" data-meld="${i}">${concealed ? '🙈' : '👁'}</button>` : ''}
         </div>
       </div>
       <div class="meld-tiles" data-meld="${i}">
@@ -2030,8 +2043,9 @@ function calculateAndShow() {
     alert(errors.join('\n'));
     return;
   }
-  // Require winning tile (or re-prompt after returning via Back)
-  if (!winningTileExists() || _reselectWinningTile) {
+  // Ask for the winning tile when there is none, or when the tiles changed after Back
+  const tilesChanged = _tilesAtBack !== null && _tilesAtBack !== tilesSignature();
+  if (!winningTileExists() || tilesChanged) {
     openWinningTilePicker();
     return;
   }
@@ -2177,7 +2191,8 @@ const HAND_CONDITION_DEFAULTS = {
 // the hand leaves out goes back to its default, never to what the last hand had.
 function loadHand(hand) {
   closeWildPicker();
-  _reselectWinningTile = false;
+  _tilesAtBack = null;
+  _layoutBeforeNiGu = null;
   state.activeMeldIndex = null;
   state.wildTileId = hand.wildTileId || null;
   state.wildcardSubs = {};
@@ -2658,6 +2673,13 @@ function bindEvents() {
   });
 
   document.getElementById('wild-tile-btn').addEventListener('click', openWildTilePicker);
+  // The wild box is a div acting as a button, so Enter and Space open it too.
+  // The × inside it is a real button and handles its own keys.
+  document.getElementById('wild-tile-btn').addEventListener('keydown', (e) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    openWildTilePicker();
+  });
 
   // Wild picker: close on backdrop click
   document.getElementById('wild-picker').addEventListener('click', (e) => {
@@ -2678,7 +2700,7 @@ function bindEvents() {
 
   // Results screen
   document.getElementById('back-btn').addEventListener('click', () => {
-    _reselectWinningTile = true;
+    _tilesAtBack = tilesSignature();
     showScreen('screen-main');
   });
   document.getElementById('copy-text-btn').addEventListener('click', copyHandText);
