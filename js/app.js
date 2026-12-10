@@ -1515,10 +1515,84 @@ function setPref(name, on) {
   updateLiveScore();
 }
 
+// ── Tile faces ────────────────────────────────────────────────────────────────
+// A tile face is a Unicode mahjong glyph, drawn by whichever font the device
+// has: Segoe UI Symbol, Apple's fonts, Noto Sans Symbols 2. Each font draws it
+// at its own size and its own height in the line, so a fixed size and offset
+// fits one font and leaves the face too big, too low or clipped in the others.
+// At start the glyph is measured as this device draws it, then sized to fill
+// FACE_FILL of the tile and centred on it. The CSS defaults (112cqw, -38%) are
+// what this gives with Noto Sans Symbols 2, and stay if the measuring fails.
+
+const FACE_FILL_W = 0.61;      // share of the tile's width the glyph's ink fills
+const FACE_FILL_H = 0.62;      // and of its height
+const TILE_RATIO = 48 / 37;    // tile height over width (aspect-ratio: 37 / 48)
+
+// The glyph's ink box in units of its font size, inside the box a .tile-face
+// span gets (line-height 1, as wide as the glyph): w and h size that box,
+// left/right/top/bottom are the ink's edges measured from its top left corner.
+function measureTileGlyph(glyph, family) {
+  const F = 120;
+  const span = document.createElement('span');
+  span.style.cssText = `position:absolute;left:-9999px;top:0;display:block;white-space:nowrap;` +
+    `line-height:1;font-size:${F}px;font-family:${family}`;
+  span.textContent = glyph;
+  const mark = document.createElement('i');  // sits on the baseline
+  mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  span.appendChild(mark);
+  document.body.appendChild(span);
+  const box = span.getBoundingClientRect();
+  const baseline = mark.getBoundingClientRect().top - box.top;
+  span.remove();
+
+  // Draw it with its baseline at (F, 2F) and find the inked pixels
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 3 * F;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.font = `${F}px ${family}`;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(glyph, F, 2 * F);
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  let l = canvas.width, r = -1, t = canvas.height, b = -1;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      if (px[(y * canvas.width + x) * 4 + 3] < 40) continue;
+      if (x < l) l = x;
+      if (x > r) r = x;
+      if (y < t) t = y;
+      if (y > b) b = y;
+    }
+  }
+  if (r < 0 || !box.width || !box.height) return null;
+  return {
+    w: box.width / F, h: box.height / F,
+    left: (l - F) / F, right: (r + 1 - F) / F,
+    top: (baseline + t - 2 * F) / F, bottom: (baseline + b + 1 - 2 * F) / F,
+  };
+}
+
+function fitTileFaces() {
+  try {
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--font-tile').trim();
+    const m = measureTileGlyph(MAN_TILES[0].face, family);
+    if (!m) return;
+    const inkW = m.right - m.left, inkH = m.bottom - m.top;
+    const size = Math.min(FACE_FILL_W / inkW, FACE_FILL_H * TILE_RATIO / inkH) * 100;
+    const root = document.documentElement.style;
+    root.setProperty('--face-size', `${size.toFixed(2)}cqw`);
+    root.setProperty('--face-dx', `${(-(m.left + inkW / 2) / m.w * 100).toFixed(2)}%`);
+    root.setProperty('--face-dy', `${(-(m.top + inkH / 2) / m.h * 100).toFixed(2)}%`);
+  } catch (e) {
+    // The CSS defaults stay
+  }
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function init() {
   document.querySelector('.version-label').textContent = APP_VERSION;
+  fitTileFaces();
+  document.fonts?.ready.then(fitTileFaces);
   await switchRuleset(readStore('mj-ruleset') || 'mj-crew');
   setBasePoints(deviceBasePoints());
   loadPrefs();
